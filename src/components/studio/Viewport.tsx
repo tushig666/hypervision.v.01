@@ -54,7 +54,8 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        const [hand, pose, face, detector] = await Promise.all([
+        // 1. Initialize Kinematic Core (Critical)
+        const [hand, pose, face] = await Promise.all([
           HandLandmarker.createFromOptions(vision, {
             baseOptions: {
               modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -79,23 +80,32 @@ export function Viewport({
             runningMode: "VIDEO",
             outputFaceBlendshapes: true,
             outputFacialTransformationMatrixes: true
-          }),
-          ObjectDetector.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.tflite",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            scoreThreshold: 0.5,
-            maxResults: 5
           })
         ]);
 
         setHandLandmarker(hand);
         setPoseLandmarker(pose);
         setFaceLandmarker(face);
-        setObjectDetector(detector);
-        addLog("Neural Core initialized: Vision, Pose, and Object Detection active.", "info");
+
+        // 2. Initialize Object Detection (Non-critical fallback)
+        try {
+          const detector = await ObjectDetector.createFromOptions(vision, {
+            baseOptions: {
+              // Try the most stable task URL
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            scoreThreshold: 0.5,
+            maxResults: 5
+          });
+          setObjectDetector(detector);
+          addLog("Neural Core initialized: Vision, Pose, and Object Detection active.", "info");
+        } catch (detError) {
+          console.warn("Object Detection failed to load:", detError);
+          addLog("Neural Core partially active: Object Detection offline.", "warn");
+        }
+
       } catch (e) {
         console.error("Neural Core Init Error:", e);
         setError("Neural core failed to load. Check browser compatibility.");
