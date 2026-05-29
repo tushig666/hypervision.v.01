@@ -31,6 +31,11 @@ export interface DetectedObject {
     x: number;
     y: number;
   };
+  mask?: {
+    points: { x: number; y: number }[];
+    area: number;
+    categoryIndex: number;
+  };
 }
 
 export interface VFXEffect {
