@@ -8,26 +8,33 @@ import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { AssetAttachment } from './AssetAttachment';
 import { resolveAsset } from '@/engine/assets/registry';
 
+/**
+ * VisualAuditCore: Diagnostic Component
+ * Forces a crown model into the origin to verify the GLTF pipeline.
+ */
 function VisualAuditCore() {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [error, setError] = useState(false);
-  const path = 'https://pmndrs.github.io/market-assets/models/crown/model.gltf';
+  const path = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models/crown/model.glb';
 
   useEffect(() => {
+    console.log('[Audit] Initiating Crown Load Test:', path);
     const loader = new GLTFLoader();
+    loader.setCrossOrigin('anonymous');
+    
     loader.load(
       path,
       (gltf) => {
-        console.log('[VisualProof] Crown GLTF Loaded Successfully');
+        console.log('[Audit] GLTF Success: Crown Model Loaded');
         setScene(gltf.scene);
       },
       undefined,
       (err) => {
-        console.error('[VisualProof] Crown Load Failed:', err);
+        console.error('[Audit] GLTF Error:', err);
         setError(true);
       }
     );
-  }, []);
+  }, [path]);
 
   if (error) {
     return (

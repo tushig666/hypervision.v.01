@@ -28,21 +28,30 @@ function ModelRenderer({ asset, effect, onLoadState }: {
     let active = true;
     onLoadState(true, false);
     
-    const loader = new GLTFLoader();
+    // VERBOSE TELEMETRY LOADER
+    const manager = new THREE.LoadingManager();
+    manager.onStart = (url) => console.log(`[GLTF] Loading: ${url}`);
+    manager.onError = (url) => console.error(`[GLTF] Error loading: ${url}`);
+    
+    const loader = new GLTFLoader(manager);
+    loader.setCrossOrigin('anonymous');
+
     loader.load(
       asset.path,
       (gltf) => {
         if (active) {
+          console.log(`[GLTF] Success: ${asset.id} | Meshes: ${gltf.scene.children.length}`);
           setScene(gltf.scene);
           onLoadState(false, false);
-          addLog(`[RenderProof] Asset ${asset.id} loaded successfully.`, 'info');
+          addLog(`[Render] ${asset.id} model initialized.`, 'info');
         }
       },
       undefined,
       (err) => {
         if (active) {
+          console.error(`[GLTF] Critical Failure: ${asset.id}`, err);
           onLoadState(false, true);
-          addLog(`[RenderError] Asset ${asset.id} failed to load.`, 'warn');
+          addLog(`[Error] Asset ${asset.id} failed to initialize.`, 'warn');
         }
       }
     );
@@ -64,6 +73,8 @@ function ModelRenderer({ asset, effect, onLoadState }: {
           child.material.emissive = new THREE.Color(effect.params.color);
           child.material.emissiveIntensity = effect.params.glow * 2;
           child.material.transparent = true;
+          child.material.visible = true;
+          child.material.opacity = 1.0;
         }
       }
     });
@@ -76,14 +87,12 @@ function ModelRenderer({ asset, effect, onLoadState }: {
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const { addLog } = useStudioStore();
-  
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
   const smoothedPos = useRef(new THREE.Vector3());
   const smoothedRot = useRef(new THREE.Quaternion());
   const visibilityRef = useRef(0);
-  const lastLogTime = useRef<number>(0);
+  
+  const [isLoading, setIsLoading] = useState(true);
+  const [hasError, setHasError] = useState(false);
 
   const handleLoadState = (loading: boolean, error: boolean) => {
     setIsLoading(loading);
@@ -93,17 +102,11 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // FORCED VISIBILITY IN DEBUG MODE OR WHEN TRACKING IS ACTIVE
     const hasData = anchorData && anchorData.confidence > 0.4;
     const targetVisibility = (hasData || debugMode) ? 1 : 0;
     
-    // Direct ref mutation for high-performance visibility updates
-    if (debugMode) {
-      visibilityRef.current = 1.0;
-    } else {
-      visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
-    }
-    
+    // High-performance direct mutation
+    visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
     groupRef.current.visible = visibilityRef.current > 0.01;
     groupRef.current.scale.setScalar(visibilityRef.current * (effect.params.scale || 1));
 
@@ -118,14 +121,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else if (debugMode) {
-      // CENTER OBJECT IN VIEWPORT IF NO TRACKING DATA
       groupRef.current.position.set(0, 0, 0);
-    }
-
-    const now = Date.now();
-    if (now - lastLogTime.current > 5000 && (hasData || debugMode)) {
-      addLog(`[RenderAudit] ${effect.name} visible | Mode: ${debugMode ? 'DEBUG' : 'TRACKING'}`, 'info');
-      lastLogTime.current = now;
     }
   });
 
