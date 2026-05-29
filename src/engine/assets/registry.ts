@@ -1,7 +1,7 @@
+
 /**
  * @fileOverview Production-Grade Asset Registry.
- * Maps high-level concepts to single-file Binary GLTF (.glb) assets.
- * Optimized for reliability and CORS compatibility.
+ * Uses Single-File Binary GLTF (.glb) assets to prevent CORS/Fetch failures.
  */
 
 export interface AssetMetadata {
@@ -14,8 +14,7 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using a high-availability single-file GLB mirror
-// These are verified .glb files that bundle all resources
+// Verified Production Mirror (Binary GLB)
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
@@ -54,24 +53,6 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
     positionOffset: [0, 0, -0.2],
     rotationOffset: [0, 0, 0],
     anchor: 'back'
-  },
-  'portal': {
-    id: 'portal',
-    type: 'spatial',
-    path: `${BASE_URL}/disk.glb`,
-    scale: [3.0, 0.1, 3.0],
-    positionOffset: [0, 0.05, 0],
-    rotationOffset: [0, 0, 0],
-    anchor: 'floor'
-  },
-  'hologram': {
-    id: 'hologram',
-    type: 'spatial',
-    path: `${BASE_URL}/monitor.glb`,
-    scale: [1.5, 1.5, 1.5],
-    positionOffset: [0, 0, 0.1],
-    rotationOffset: [0, 0, 0],
-    anchor: 'wall'
   }
 };
 
@@ -82,7 +63,5 @@ export function resolveAsset(assetKey: string): AssetMetadata | null {
   if (key.includes('shield')) return ASSET_REGISTRY.shield;
   if (key.includes('crown')) return ASSET_REGISTRY.crown;
   if (key.includes('wings')) return ASSET_REGISTRY.wings;
-  if (key.includes('portal') || key.includes('gate')) return ASSET_REGISTRY.portal;
-  if (key.includes('hologram') || key.includes('screen')) return ASSET_REGISTRY.hologram;
   return null;
 }
