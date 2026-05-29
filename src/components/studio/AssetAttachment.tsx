@@ -28,30 +28,28 @@ function ModelRenderer({ asset, effect, onLoadState }: {
     let active = true;
     onLoadState(true, false);
     
-    // VERBOSE TELEMETRY LOADER
     const manager = new THREE.LoadingManager();
-    manager.onStart = (url) => console.log(`[GLB] Loading: ${url}`);
-    manager.onError = (url) => console.error(`[GLB] Error loading: ${url}`);
-    
     const loader = new GLTFLoader(manager);
-    // Explicitly set crossorigin to anonymous to handle CDN CORS policies
     loader.setCrossOrigin('anonymous');
 
     loader.load(
       asset.path,
       (gltf) => {
         if (active) {
-          // TELEMETRY AUDIT
+          // SPATIAL AUDIT
           const box = new THREE.Box3().setFromObject(gltf.scene);
           const size = new THREE.Vector3();
           box.getSize(size);
-          const meshes: THREE.Mesh[] = [];
+          
+          let meshCount = 0;
           gltf.scene.traverse((child) => {
-            if (child instanceof THREE.Mesh) meshes.push(child);
+            if (child instanceof THREE.Mesh) meshCount++;
           });
 
-          addLog(`[Render] ${asset.id} loaded successfully. URL: ${asset.path}`, 'info');
-          addLog(`[Audit] Meshes: ${meshes.length} | Bounds: ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}`, 'info');
+          // RUNTIME LOGS
+          addLog(`[Audit] ${asset.id.toUpperCase()} GLB loaded: YES`, 'info');
+          addLog(`[Audit] Mesh count: ${meshCount}`, 'info');
+          addLog(`[Audit] Bounding box: ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}`, 'info');
           
           setScene(gltf.scene);
           onLoadState(false, false);
@@ -60,10 +58,8 @@ function ModelRenderer({ asset, effect, onLoadState }: {
       undefined,
       (err) => {
         if (active) {
-          console.error(`[GLB] Critical Failure: ${asset.id}`, err);
+          addLog(`[Audit] ${asset.id.toUpperCase()} GLB loaded: NO`, 'error');
           onLoadState(false, true);
-          addLog(`[Error] Asset ${asset.id} failed to fetch. Rendering wireframe fallback.`, 'error');
-          addLog(`[Error Trace] ${asset.path}`, 'error');
         }
       }
     );
@@ -102,9 +98,11 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   const smoothedPos = useRef(new THREE.Vector3());
   const smoothedRot = useRef(new THREE.Quaternion());
   const visibilityRef = useRef(0);
+  const auditLogged = useRef(false);
   
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const { addLog } = useStudioStore();
 
   const handleLoadState = (loading: boolean, error: boolean) => {
     setIsLoading(loading);
@@ -114,11 +112,18 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // Use a higher confidence threshold for stability
+    // RENDER CALLBACK PROOF
+    if (!auditLogged.current && !isLoading && !hasError) {
+      addLog(`[Audit] Render callback executed: YES`, 'info');
+      const worldPos = new THREE.Vector3();
+      groupRef.current.getWorldPosition(worldPos);
+      addLog(`[Audit] World position: [${worldPos.x.toFixed(2)}, ${worldPos.y.toFixed(2)}, ${worldPos.z.toFixed(2)}]`, 'info');
+      auditLogged.current = true;
+    }
+
     const hasData = anchorData && anchorData.confidence > 0.4;
     const targetVisibility = (hasData || debugMode) ? 1 : 0;
     
-    // Smooth visibility transitions
     visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
     groupRef.current.visible = visibilityRef.current > 0.01;
     groupRef.current.scale.setScalar(visibilityRef.current * (effect.params.scale || 1));
@@ -134,7 +139,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else if (debugMode) {
-      // In debug mode without tracking, center at origin
       groupRef.current.position.set(0, 0, 0);
     }
   });
