@@ -31,7 +31,7 @@ if (typeof window !== 'undefined') {
   console.log = (...args) => isSuppressedMessage(args) ? null : originalLog.apply(console, args);
 }
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, Suspense } from 'react';
 import { Camera, Upload, Loader2, X, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
@@ -340,8 +340,10 @@ export function Viewport({
     <div className="relative w-full h-full bg-[#050508] rounded-3xl overflow-hidden border border-white/[0.05] shadow-2xl">
       <div className="absolute inset-0 z-30 pointer-events-none">
         <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
-          <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
-          <VFXScene effects={activeEffects} anchors={anchors} debugMode={debugMode} />
+          <Suspense fallback={null}>
+            <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
+            <VFXScene effects={activeEffects} anchors={anchors} debugMode={debugMode} />
+          </Suspense>
         </Canvas>
       </div>
 

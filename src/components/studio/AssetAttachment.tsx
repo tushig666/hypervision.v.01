@@ -36,14 +36,14 @@ function ModelRenderer({ asset, effect, onLoadState }: {
         if (active) {
           setScene(gltf.scene);
           onLoadState(false, false);
-          addLog(`[RenderProof] ${asset.id} mesh loaded.`, 'info');
+          addLog(`[RenderProof] Asset ${asset.id} loaded successfully.`, 'info');
         }
       },
       undefined,
       (err) => {
         if (active) {
           onLoadState(false, true);
-          addLog(`[RenderError] ${asset.id} failed to load from ${asset.path}`, 'warn');
+          addLog(`[RenderError] Asset ${asset.id} failed to load.`, 'warn');
         }
       }
     );
@@ -81,9 +81,9 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
-  const [smoothedPos] = useState(() => new THREE.Vector3());
-  const [smoothedRot] = useState(() => new THREE.Quaternion());
-  const [visibility, setVisibility] = useState(0);
+  const smoothedPos = useRef(new THREE.Vector3());
+  const smoothedRot = useRef(new THREE.Quaternion());
+  const visibilityRef = useRef(0);
   const lastLogTime = useRef<number>(0);
 
   const handleLoadState = (loading: boolean, error: boolean) => {
@@ -94,28 +94,31 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame((stateContext) => {
     if (!groupRef.current) return;
 
+    // Use a higher confidence threshold for visual stability
     const hasData = anchorData && anchorData.confidence > 0.4;
-    let targetVisibility = hasData ? 1 : 0;
+    const targetVisibility = hasData ? 1 : 0;
     
-    setVisibility(v => THREE.MathUtils.lerp(v, targetVisibility, 0.1));
-    groupRef.current.visible = visibility > 0.01;
-    groupRef.current.scale.setScalar(visibility * (effect.params.scale || 1));
+    // Direct ref mutation for high-performance visibility lerping
+    visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
+    
+    groupRef.current.visible = visibilityRef.current > 0.01;
+    groupRef.current.scale.setScalar(visibilityRef.current * (effect.params.scale || 1));
 
     if (hasData && anchorData) {
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      smoothedPos.lerp(targetPos, 0.2);
-      groupRef.current.position.copy(smoothedPos);
+      smoothedPos.current.lerp(targetPos, 0.25);
+      groupRef.current.position.copy(smoothedPos.current);
 
       if (anchorData.rotation) {
         const targetRot = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
-        smoothedRot.slerp(targetRot, 0.15);
-        groupRef.current.quaternion.copy(smoothedRot);
+        smoothedRot.current.slerp(targetRot, 0.2);
+        groupRef.current.quaternion.copy(smoothedRot.current);
       }
     }
 
     const now = Date.now();
-    if (now - lastLogTime.current > 3000 && hasData) {
-      addLog(`[Telemetry] ${effect.name} | Visible: ${groupRef.current.visible}`, 'info');
+    if (now - lastLogTime.current > 5000 && hasData) {
+      addLog(`[RenderAudit] ${effect.name} visible | Confidence: ${anchorData.confidence.toFixed(2)}`, 'info');
       lastLogTime.current = now;
     }
   });
@@ -127,7 +130,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   );
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} visible={false}>
       {hasError ? debugFallback : (
         <ModelRenderer 
           asset={asset} 
