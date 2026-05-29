@@ -64,7 +64,7 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        // Load Core Landmarkers Individually for Resilience
+        // Initialize landmarker tasks individually for resilience
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -101,7 +101,10 @@ export function Viewport({
           runningMode: "VIDEO",
           scoreThreshold: 0.5,
           maxResults: 5
-        }).then(setObjectDetector).catch(e => console.warn("Object detector failed to load", e));
+        }).then(setObjectDetector).catch(e => {
+            console.warn("Object detector failed to load", e);
+            addLog("Vision Warning: Object Detection model unavailable.", "warn");
+        });
 
         ImageSegmenter.createFromOptions(vision, {
           baseOptions: {
@@ -274,6 +277,13 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
       const startTimeMs = performance.now();
       
+      // DEFENIVE: Suppress potential noisy internal logs from MediaPipe
+      // which are sometimes treated as errors in specific environments.
+      const originalError = console.error;
+      const originalInfo = console.info;
+      console.error = () => {};
+      console.info = () => {};
+
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -284,6 +294,9 @@ export function Viewport({
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {
         // Suppress transient vision errors
+      } finally {
+        console.error = originalError;
+        console.info = originalInfo;
       }
       
       const latency = performance.now() - startTimeMs;
@@ -419,7 +432,7 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-32 lg:pt-40 bg-[#0F0F11] z-40 p-8 text-center">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-12 lg:pt-20 bg-[#0F0F11] z-40 p-8 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-6">
               <Camera className="w-6 h-6 text-primary" />
             </div>
