@@ -41,7 +41,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
 import { MediaSource, TrackingAnchor } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useStudioStore } from '@/hooks/use-studio-store';
+import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
 import { 
   FilesetResolver, 
   HandLandmarker, 
@@ -56,11 +56,17 @@ import {
   ImageSegmenterResult,
 } from '@mediapipe/tasks-vision';
 
+interface ViewportProps {
+  mediaSource: MediaSource;
+  videoUrl: string | null;
+  debugMode: boolean;
+  onMediaSelect: (source: MediaSource, url?: string | null) => void;
+  onToggleDebug: () => void;
+}
+
 export function Viewport({ 
   mediaSource, 
   videoUrl, 
-  activeEffects, 
-  anchors, 
   debugMode,
   onMediaSelect,
   onToggleDebug
@@ -68,12 +74,15 @@ export function Viewport({
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // Use actions only for mutations to prevent this heavy component from 
+  // re-rendering on every small state update unless necessary.
   const { 
     setAnchors, 
     updateSceneGraph,
     updatePerformance, 
     addLog 
-  } = useStudioStore();
+  } = useStudioActions();
   
   const [isInitializing, setIsInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,13 +156,6 @@ export function Viewport({
     };
     initVisionTasks();
   }, []);
-
-  useEffect(() => {
-    if (containerRef.current) {
-      const style = window.getComputedStyle(containerRef.current);
-      addLog(`[ViewportAudit] CSS: display=${style.display}, visibility=${style.visibility}, opacity=${style.opacity}, zIndex=${style.zIndex}, size=${containerRef.current.clientWidth}x${containerRef.current.clientHeight}`, 'info');
-    }
-  }, [addLog]);
 
   const processResults = useCallback((
     handResults?: HandLandmarkerResult,
@@ -276,7 +278,7 @@ export function Viewport({
         <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
           <Suspense fallback={null}>
             <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
-            <VFXScene effects={activeEffects} anchors={anchors} debugMode={debugMode} />
+            <VFXScene />
           </Suspense>
         </Canvas>
       </div>
@@ -349,14 +351,4 @@ export function Viewport({
       )}
     </div>
   );
-}
-
-interface ViewportProps {
-  mediaSource: MediaSource;
-  videoUrl: string | null;
-  activeEffects: VFXEffect[];
-  anchors: Record<string, TrackingAnchor>;
-  debugMode: boolean;
-  onMediaSelect: (source: MediaSource, url?: string | null) => void;
-  onToggleDebug: () => void;
 }
