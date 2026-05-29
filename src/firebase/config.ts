@@ -14,18 +14,15 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-let app: FirebaseApp;
-let auth: Auth;
-let db: Firestore;
-
-if (!getApps().length) {
-  app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app);
-} else {
-  app = getApps()[0];
-  auth = getAuth(app);
-  db = getFirestore(app);
+export function getFirebaseApp(): FirebaseApp {
+  if (getApps().length > 0) return getApps()[0];
+  return initializeApp(firebaseConfig);
 }
 
-export { app, auth, db };
+export function getFirebaseAuth(app: FirebaseApp): Auth {
+  return getAuth(app);
+}
+
+export function getFirebaseFirestore(app: FirebaseApp): Firestore {
+  return getFirestore(app);
+}
