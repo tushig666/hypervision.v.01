@@ -16,7 +16,7 @@ import {
   HandLandmarkerResult,
   PoseLandmarker,
   PoseLandmarkerResult,
-  FaceLandmarker,
+  FaceLandmarker, 
   FaceLandmarkerResult,
   ObjectDetector,
   ObjectDetectorResult,
@@ -25,29 +25,31 @@ import {
 } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
 
-// AGGRESSIVE MODULE-LEVEL LOG SUPPRESSION
-// This ensures informational logs from TFLite/MediaPipe never trigger the dev overlay
+// GLOBAL NEURAL LOG FILTER
+// MediaPipe WASM writes "INFO" and "XNNPACK" status to stderr. 
+// We intercept and silence these specific strings before they reach the dev-overlay.
 if (typeof window !== 'undefined') {
+  const originalError = console.error;
   const originalLog = console.log;
   const originalInfo = console.info;
-  const originalWarn = console.warn;
-  const originalDebug = console.debug;
 
   const isNeuralNoise = (msg: any) => {
     if (typeof msg !== 'string') return false;
-    return (
-      msg.includes('XNNPACK') || 
-      msg.includes('TFLite') || 
-      msg.includes('INFO:') || 
-      msg.includes('delegate') ||
-      msg.includes('Created TensorFlow')
-    );
+    return msg.includes('XNNPACK') || msg.includes('TFLite') || msg.includes('INFO:');
   };
 
-  console.log = (...args) => !isNeuralNoise(args[0]) && originalLog.apply(console, args);
-  console.info = (...args) => !isNeuralNoise(args[0]) && originalInfo.apply(console, args);
-  console.warn = (...args) => !isNeuralNoise(args[0]) && originalWarn.apply(console, args);
-  console.debug = (...args) => !isNeuralNoise(args[0]) && originalDebug.apply(console, args);
+  console.error = (...args) => {
+    if (isNeuralNoise(args[0])) return;
+    originalError.apply(console, args);
+  };
+  console.log = (...args) => {
+    if (isNeuralNoise(args[0])) return;
+    originalLog.apply(console, args);
+  };
+  console.info = (...args) => {
+    if (isNeuralNoise(args[0])) return;
+    originalInfo.apply(console, args);
+  };
 }
 
 export function Viewport({ 
@@ -89,7 +91,7 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        // DECOUPLED INITIALIZATION
+        // High Priority: Body/Hand/Face (GPU)
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -118,10 +120,11 @@ export function Viewport({
           outputFacialTransformationMatrixes: true
         }).then(setFaceLandmarker).catch(() => {});
 
+        // Medium/Low Priority: Objects/Segmentation (CPU to avoid WebGL context limits)
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
-            delegate: "GPU"
+            delegate: "CPU"
           },
           runningMode: "VIDEO",
           scoreThreshold: 0.5,
@@ -131,7 +134,7 @@ export function Viewport({
         ImageSegmenter.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplabv3/float32/1/deeplabv3.tflite",
-            delegate: "GPU"
+            delegate: "CPU"
           },
           runningMode: "VIDEO",
           outputCategoryMask: true,
@@ -251,7 +254,7 @@ export function Viewport({
   }, [setAnchors, setDetections, setDepthMap, updateSceneGraph]);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 2) {
+    if (videoRef.current && videoRef.current.readyState >= 4) {
       const startTimeMs = performance.now();
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
