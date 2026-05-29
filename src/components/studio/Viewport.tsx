@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState, useEffect } from 'react';
-import { Camera, Upload, Play, Loader2, AlertCircle } from 'lucide-react';
+import { Camera, Upload, Play, Loader2, AlertCircle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera, Environment } from '@react-three/drei';
@@ -25,6 +25,8 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
   useEffect(() => {
     if (mediaSource === 'camera') {
       startCamera();
+    } else if (!mediaSource) {
+      stopCamera();
     }
   }, [mediaSource]);
 
@@ -45,10 +47,18 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
       }
     } catch (err: any) {
       console.error(err);
-      setError(err.name === 'NotAllowedError' ? 'Camera access denied.' : 'No camera found.');
+      setError(err.name === 'NotAllowedError' ? 'Camera access denied. Check your browser settings.' : 'No camera found.');
       onMediaSelect(null);
     } finally {
       setIsInitializing(false);
+    }
+  };
+
+  const stopCamera = () => {
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
     }
   };
 
@@ -60,10 +70,15 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
     }
   };
 
+  const handleClose = () => {
+    stopCamera();
+    onMediaSelect(null);
+  };
+
   return (
     <div className="relative w-full h-full bg-[#050508] rounded-3xl overflow-hidden border border-white/[0.05] shadow-2xl group">
       
-      {/* 3D RENDERING LAYER */}
+      {/* 3D RENDERING LAYER - pointer-events-none ensures we can click through to UI if needed */}
       <div className="absolute inset-0 z-10 pointer-events-none">
         <Canvas shadows gl={{ antialias: true, alpha: true }}>
           <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={45} />
@@ -80,11 +95,32 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
         muted 
         loop
         playsInline 
-        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${mediaSource ? 'opacity-60' : 'opacity-0'}`}
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${mediaSource ? 'opacity-70' : 'opacity-0'}`}
       />
       
-      {/* HUD OVERLAY */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none z-20" />
+      {/* HUD OVERLAY - pointer-events-none to prevent blocking clicks */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20 pointer-events-none z-20" />
+
+      {/* CLOSE BUTTON - Only visible when media is active */}
+      <AnimatePresence>
+        {mediaSource && (
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            className="absolute top-6 right-6 z-40"
+          >
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={handleClose}
+              className="w-10 h-10 rounded-full bg-black/40 hover:bg-black/60 border border-white/10 text-white backdrop-blur-md"
+            >
+              <X className="w-5 h-5" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ONBOARDING / EMPTY STATE */}
       <AnimatePresence>
@@ -93,19 +129,19 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 flex flex-col items-center justify-center bg-[#0F0F11]/90 backdrop-blur-3xl z-40 p-12 text-center"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-[#0F0F11]/95 backdrop-blur-3xl z-40 p-12 text-center"
           >
-            <div className="w-20 h-20 rounded-3xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-10">
-              <Play className="w-8 h-8 text-primary fill-current" />
+            <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-8">
+              <Play className="w-6 h-6 text-primary fill-current" />
             </div>
             
-            <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Welcome to NovaLens</h2>
-            <p className="text-white/40 max-w-sm mb-12 text-sm leading-relaxed">
-              Start by enabling your camera or upload a video file to begin adding cinematic AI effects.
+            <h2 className="text-2xl font-headline font-bold mb-3 tracking-tight">Ready to create?</h2>
+            <p className="text-white/40 max-w-sm mb-10 text-sm leading-relaxed">
+              Enable your camera or upload a clip to start adding AI visual effects to your video.
             </p>
             
             {error && (
-              <div className="flex items-center gap-2 px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-8 text-red-400 text-xs font-bold uppercase tracking-widest">
+              <div className="flex items-center gap-2 px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-8 text-red-400 text-[10px] font-bold uppercase tracking-widest">
                 <AlertCircle className="w-3.5 h-3.5" />
                 {error}
               </div>
@@ -115,20 +151,18 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
               <Button 
                 onClick={() => onMediaSelect('camera')} 
                 disabled={isInitializing}
-                size="lg" 
-                className="h-14 px-10 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-2xl shadow-xl transition-all"
+                className="h-12 px-8 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-xl shadow-lg transition-all"
               >
-                {isInitializing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="mr-3 w-5 h-5" />}
-                {isInitializing ? 'INITIALIZING...' : 'ENABLE CAMERA'}
+                {isInitializing ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Camera className="mr-2 w-4 h-4" />}
+                {isInitializing ? 'STARTING...' : 'OPEN CAMERA'}
               </Button>
               
               <Button 
                 onClick={() => fileInputRef.current?.click()}
                 variant="outline" 
-                size="lg" 
-                className="h-14 px-10 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-2xl"
+                className="h-12 px-8 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-xl"
               >
-                <Upload className="mr-3 w-5 h-5" />
+                <Upload className="mr-2 w-4 h-4" />
                 UPLOAD VIDEO
               </Button>
               <input 
@@ -152,13 +186,13 @@ export function Viewport({ mediaSource, videoUrl, activeEffects, onMediaSelect }
             exit={{ opacity: 0 }}
             className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-md"
           >
-            <Loader2 className="w-10 h-10 text-primary animate-spin" />
-            <span className="mt-6 text-[10px] font-bold tracking-[0.3em] uppercase text-white/50">Waking up vision engine</span>
+            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <span className="mt-4 text-[9px] font-bold tracking-[0.2em] uppercase text-white/50">Accessing Camera</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* CORNER DECORATIONS */}
+      {/* CORNER DECORATIONS - pointer-events-none to ensure input is reachable */}
       <div className="absolute inset-0 pointer-events-none z-30 p-8 border border-white/[0.03] rounded-3xl" />
     </div>
   );
