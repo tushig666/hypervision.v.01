@@ -1,5 +1,35 @@
 
-"use client";
+'use client';
+
+/**
+ * GLOBAL NEURAL TELEMETRY INTERCEPTOR
+ * Hardened suppression to prevent NextJS development overlay from intercepting 
+ * TFLite informational status messages as fatal errors.
+ */
+if (typeof window !== 'undefined') {
+  const noop = () => {};
+  const originalError = console.error;
+  const originalInfo = console.info;
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  const originalDebug = console.debug;
+
+  const isNeuralNoise = (args: any[]) => {
+    const combined = args.map(arg => String(arg).toLowerCase()).join(' ');
+    return combined.includes('xnnpack') || 
+           combined.includes('tflite') || 
+           combined.includes('info:') || 
+           combined.includes('created tensorflow') ||
+           combined.includes('delegate') ||
+           combined.includes('inference');
+  };
+
+  console.log = (...args) => isNeuralNoise(args) ? noop() : originalLog.apply(console, args);
+  console.info = (...args) => isNeuralNoise(args) ? noop() : originalInfo.apply(console, args);
+  console.warn = (...args) => isNeuralNoise(args) ? noop() : originalWarn.apply(console, args);
+  console.error = (...args) => isNeuralNoise(args) ? noop() : originalError.apply(console, args);
+  console.debug = (...args) => isNeuralNoise(args) ? noop() : originalDebug.apply(console, args);
+}
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Camera, Upload, Loader2, X, Target } from 'lucide-react';
@@ -24,40 +54,6 @@ import {
   ImageSegmenterResult,
 } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
-
-/**
- * GLOBAL NEURAL TELEMETRY INTERCEPTOR
- * Hardened suppression to prevent NextJS development overlay from intercepting 
- * TFLite informational status messages as fatal errors.
- */
-if (typeof window !== 'undefined') {
-  const originalLog = console.log;
-  const originalInfo = console.info;
-  const originalWarn = console.warn;
-  const originalError = console.error;
-  const originalDebug = console.debug;
-
-  const isNeuralNoise = (args: any[]) => {
-    const combined = args.map(arg => String(arg).toLowerCase()).join(' ');
-    return combined.includes('xnnpack') || 
-           combined.includes('tflite') || 
-           combined.includes('info:') || 
-           combined.includes('created tensorflow') ||
-           combined.includes('delegate') ||
-           combined.includes('inference');
-  };
-
-  const wrap = (original: Function) => (...args: any[]) => {
-    if (isNeuralNoise(args)) return;
-    original.apply(console, args);
-  };
-
-  console.log = wrap(originalLog);
-  console.info = wrap(originalInfo);
-  console.warn = wrap(originalWarn);
-  console.error = wrap(originalError);
-  console.debug = wrap(originalDebug);
-}
 
 export function Viewport({ 
   mediaSource, 
