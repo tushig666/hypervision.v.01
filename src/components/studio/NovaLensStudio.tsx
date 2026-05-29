@@ -111,7 +111,7 @@ export default function NovaLensStudio() {
           
           {/* VIEWPORT SECTION */}
           <section className="flex-1 flex flex-col min-w-0 relative">
-            <div className="flex-1 p-8 lg:p-12 pb-32">
+            <div className="flex-1 p-8 lg:p-12 pb-40">
               <Viewport 
                 mediaSource={state.mediaSource}
                 videoUrl={state.videoUrl}
@@ -132,7 +132,7 @@ export default function NovaLensStudio() {
             </div>
 
             {/* FLOATING PROMPT INPUT */}
-            <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-full max-w-3xl px-8 z-50">
+            <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-full max-w-3xl px-8 z-50">
               <PromptBar 
                 onEffectGenerated={addEffect} 
               />

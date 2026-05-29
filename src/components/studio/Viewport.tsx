@@ -96,38 +96,30 @@ export function Viewport({
         setPoseLandmarker(pose);
         setFaceLandmarker(face);
 
-        // Load Object Detector (EfficientDet)
-        try {
-          const detector = await ObjectDetector.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            scoreThreshold: 0.5,
-            maxResults: 5
-          });
-          setObjectDetector(detector);
-        } catch (e) {
-          console.warn("Object detector failed to load", e);
-        }
+        // Load Object Detector (Separate attempt to prevent blocking core tracking)
+        ObjectDetector.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          scoreThreshold: 0.5,
+          maxResults: 5
+        }).then(setObjectDetector).catch(e => console.warn("Object detector failed to load", e));
 
-        // Load Image Segmenter (DeepLabV3)
-        try {
-          const segmenter = await ImageSegmenter.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplabv3/float32/1/deeplabv3.tflite",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            outputCategoryMask: true,
-            outputConfidenceMasks: false
-          });
-          setImageSegmenter(segmenter);
+        // Load Image Segmenter
+        ImageSegmenter.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplabv3/float32/1/deeplabv3.tflite",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          outputCategoryMask: true,
+          outputConfidenceMasks: false
+        }).then(res => {
+          setImageSegmenter(res);
           addLog("Neural World Reconstruction: Scene Understanding Active.", "info");
-        } catch (e) {
-          console.warn("Image segmenter failed to load", e);
-        }
+        }).catch(e => console.warn("Image segmenter failed to load", e));
 
       } catch (e) {
         console.error("Vision Init Error:", e);
@@ -138,25 +130,7 @@ export function Viewport({
     initVisionTasks();
   }, [addLog]);
 
-  const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 2) {
-      const startTimeMs = performance.now();
-      
-      const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
-      const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
-      const faceResults = faceLandmarker?.detectForVideo(videoRef.current, startTimeMs);
-      const objectResults = objectDetector?.detectForVideo(videoRef.current, startTimeMs);
-      const segmentResults = imageSegmenter?.segmentForVideo(videoRef.current, startTimeMs);
-      
-      processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
-      
-      const latency = performance.now() - startTimeMs;
-      updatePerformance({ latency: Math.round(latency), fps: 60 });
-    }
-    requestRef.current = requestAnimationFrame(detect);
-  }, [handLandmarker, poseLandmarker, faceLandmarker, objectDetector, imageSegmenter, updatePerformance]);
-
-  const processResults = (
+  const processResults = useCallback((
     handResults?: HandLandmarkerResult,
     poseResults?: PoseLandmarkerResult,
     faceResults?: FaceLandmarkerResult,
@@ -207,13 +181,11 @@ export function Viewport({
     }
 
     // 2. POSE
-    let bodyCenter = new THREE.Vector3(0, 0, 0);
     if (poseResults?.landmarks && poseResults.landmarks.length > 0) {
       const landmarks = poseResults.landmarks[0];
       const leftShoulder = landmarks[11];
       const rightShoulder = landmarks[12];
       const pos = mapLM({ x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2, z: (leftShoulder.z + rightShoulder.z) / 2 });
-      bodyCenter = new THREE.Vector3(pos.x, pos.y, pos.z);
 
       newAnchors['back'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'back' };
       newAnchors['body'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'body' };
@@ -224,7 +196,6 @@ export function Viewport({
       const landmarks = faceResults.faceLandmarks[0];
       const nose = landmarks[1];
       const pos = mapLM(nose);
-
       newAnchors['head'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
     }
 
@@ -255,15 +226,12 @@ export function Viewport({
       setDetections(currentObjects);
     }
 
-    // 5. WORLD UNDERSTANDING (Surface Detection)
+    // 5. WORLD UNDERSTANDING
     if (segmentResults?.categoryMask) {
       const mask = segmentResults.categoryMask.getAsFloat32Array();
       setDepthMap(mask);
       
-      // Detect surfaces using mask analysis
       const surfaces: SpatialSurface[] = [];
-      
-      // DESK DETECTION (Class 11: Dining Table)
       const deskPixels = mask.filter(p => p === 11).length;
       if (deskPixels > 5000) {
         surfaces.push({
@@ -277,8 +245,6 @@ export function Viewport({
         });
       }
 
-      // FLOOR DETECTION (Class 0: Background in lower region)
-      // Usually background at the bottom of frame represents floor
       surfaces.push({
         id: 'floor-0',
         type: 'floor',
@@ -289,7 +255,6 @@ export function Viewport({
         area: 100000
       });
 
-      // WALL DETECTION (Class 0: Background in upper/mid region)
       surfaces.push({
         id: 'wall-0',
         type: 'wall',
@@ -308,7 +273,29 @@ export function Viewport({
     }
 
     if (debugMode) drawDebug(handResults, poseResults, faceResults, objectResults, segmentResults);
-  };
+  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, debugMode]);
+
+  const detect = useCallback(() => {
+    if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
+      const startTimeMs = performance.now();
+      
+      try {
+        const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
+        const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
+        const faceResults = faceLandmarker?.detectForVideo(videoRef.current, startTimeMs);
+        const objectResults = objectDetector?.detectForVideo(videoRef.current, startTimeMs);
+        const segmentResults = imageSegmenter?.segmentForVideo(videoRef.current, startTimeMs);
+        
+        processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
+      } catch (err) {
+        // Suppress transient vision errors during initialization or delegate switches
+      }
+      
+      const latency = performance.now() - startTimeMs;
+      updatePerformance({ latency: Math.round(latency), fps: 60 });
+    }
+    requestRef.current = requestAnimationFrame(detect);
+  }, [handLandmarker, poseLandmarker, faceLandmarker, objectDetector, imageSegmenter, updatePerformance, processResults]);
 
   const drawDebug = (hands?: HandLandmarkerResult, pose?: PoseLandmarkerResult, face?: FaceLandmarkerResult, objects?: ObjectDetectorResult, segment?: ImageSegmenterResult) => {
     if (!canvasRef.current || !videoRef.current) return;
@@ -319,19 +306,14 @@ export function Viewport({
     const height = canvasRef.current.height;
     ctx.clearRect(0, 0, width, height);
     
-    // Draw Surface Anchors (Visualization)
+    // Draw surface indicators
     ctx.strokeStyle = '#477AFF';
     ctx.setLineDash([5, 5]);
     ctx.lineWidth = 2;
-    
-    // Floor Visualizer
     ctx.beginPath();
     ctx.moveTo(0, height * 0.8);
     ctx.lineTo(width, height * 0.8);
     ctx.stroke();
-    ctx.fillStyle = 'rgba(71, 122, 255, 0.1)';
-    ctx.fillRect(0, height * 0.8, width, height * 0.2);
-
     ctx.setLineDash([]);
     
     // Objects
@@ -341,11 +323,9 @@ export function Viewport({
         ctx.strokeStyle = '#00BFFF';
         ctx.lineWidth = 2;
         ctx.strokeRect(box.originX, box.originY, box.width, box.height);
-        
         ctx.fillStyle = '#00BFFF';
         ctx.font = 'bold 10px Inter';
-        const label = `${det.categories[0].categoryName} [SURFACE ANCHOR READY]`;
-        ctx.fillText(label, box.originX + 5, box.originY + 15);
+        ctx.fillText(`${det.categories[0].categoryName}`, box.originX + 5, box.originY + 15);
       });
     }
 
@@ -444,7 +424,7 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-24 lg:pt-32 bg-[#0F0F11] z-40 p-8 text-center">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-16 lg:pt-20 bg-[#0F0F11] z-40 p-8 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-6">
               <Camera className="w-6 h-6 text-primary" />
             </div>
