@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from 'react';
@@ -5,6 +6,7 @@ import { Viewport } from './Viewport';
 import { Sidebar } from './Sidebar';
 import { PromptBar } from './PromptBar';
 import { Console } from './Console';
+import { Telemetry } from './Telemetry';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
   Sparkles, 
@@ -34,6 +36,9 @@ export default function NovaLensStudio() {
   const [showInspector, setShowInspector] = useState(true);
   const [showConsole, setShowConsole] = useState(false);
 
+  // Confidence calculation for telemetry
+  const avgConfidence = Object.values(state.anchors).reduce((acc, a) => acc + a.confidence, 0) / (Object.keys(state.anchors).length || 1);
+
   return (
     <TooltipProvider>
       <div className="flex flex-col h-screen w-screen bg-[#0A0A0B] text-[#E1E1E3] overflow-hidden font-body">
@@ -47,7 +52,7 @@ export default function NovaLensStudio() {
               </div>
               <div className="flex flex-col">
                 <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">NovaLens AI</span>
-                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 4 Command Hub</span>
+                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 6 Vision Core</span>
               </div>
             </div>
 
@@ -116,6 +121,14 @@ export default function NovaLensStudio() {
                 onMediaSelect={setMediaSource}
                 onToggleDebug={() => setDebugMode(!state.debugMode)}
               />
+              {state.mediaSource && (
+                <Telemetry 
+                  fps={state.performance.fps} 
+                  latency={state.performance.latency} 
+                  confidence={avgConfidence}
+                  detectionsCount={state.detections.length}
+                />
+              )}
             </div>
 
             {/* FLOATING PROMPT INPUT */}
@@ -164,7 +177,7 @@ export default function NovaLensStudio() {
         {/* SYSTEM STATUS BAR */}
         <footer className="h-12 px-10 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.3em] z-[100]">
           <div className="flex items-center gap-6">
-            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Neural Core: V4.0.0</span>
+            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Neural Core: V6.0.0 (Object Detection Active)</span>
             <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
             <span>Active Buffers: {state.activeEffects.length}</span>
           </div>

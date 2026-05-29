@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useCallback, useMemo } from 'react';
-import { StudioState, VFXEffect, MediaSource, TrackingAnchor } from '@/engine/types';
+import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -15,7 +15,7 @@ export function useStudioStore() {
   const { user } = useUser();
   const currentProjectId = "default-project";
   
-  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors'>>({
+  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections'>>({
     isRecording: false,
     isLoading: false,
     debugMode: false,
@@ -29,9 +29,9 @@ export function useStudioStore() {
   });
 
   const [anchors, setAnchors] = useState<Record<string, TrackingAnchor>>({});
+  const [detections, setDetections] = useState<DetectedObject[]>([]);
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
 
-  // PERSISTENCE LOGIC
   const projectRef = useMemo(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid, 'projects', currentProjectId);
@@ -84,6 +84,7 @@ export function useStudioStore() {
     setEngineState(prev => ({ ...prev, mediaSource: source, videoUrl: url }));
     if (source === null) {
       setAnchors({});
+      setDetections([]);
     }
   }, []);
 
@@ -92,13 +93,14 @@ export function useStudioStore() {
   }, []);
 
   return {
-    state: { ...engineState, activeEffects, anchors },
+    state: { ...engineState, activeEffects, anchors, detections },
     logs,
     addEffect,
     removeEffect,
     updateEffectParams,
     setMediaSource,
     setAnchors,
+    setDetections,
     updatePerformance,
     addLog,
     setDebugMode: (debug: boolean) => setEngineState(p => ({ ...p, debugMode: debug })),

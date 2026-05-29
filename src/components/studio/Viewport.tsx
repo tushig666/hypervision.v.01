@@ -1,12 +1,13 @@
+
 "use client";
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, Upload, Loader2, X, Target } from 'lucide-react';
+import { Camera, Upload, Loader2, X, Target, Box as BoxIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
-import { MediaSource, VFXEffect, TrackingAnchor } from '@/engine/types';
+import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
@@ -16,7 +17,9 @@ import {
   PoseLandmarker,
   PoseLandmarkerResult,
   FaceLandmarker,
-  FaceLandmarkerResult
+  FaceLandmarkerResult,
+  ObjectDetector,
+  ObjectDetectorResult
 } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
 
@@ -32,7 +35,7 @@ export function Viewport({
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { setAnchors, updatePerformance } = useStudioStore();
+  const { setAnchors, setDetections, updatePerformance, addLog } = useStudioStore();
   
   const [isInitializing, setIsInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +43,7 @@ export function Viewport({
   const [handLandmarker, setHandLandmarker] = useState<HandLandmarker | null>(null);
   const [poseLandmarker, setPoseLandmarker] = useState<PoseLandmarker | null>(null);
   const [faceLandmarker, setFaceLandmarker] = useState<FaceLandmarker | null>(null);
+  const [objectDetector, setObjectDetector] = useState<ObjectDetector | null>(null);
   
   const requestRef = useRef<number>();
 
@@ -50,7 +54,7 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        const [hand, pose, face] = await Promise.all([
+        const [hand, pose, face, detector] = await Promise.all([
           HandLandmarker.createFromOptions(vision, {
             baseOptions: {
               modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -75,19 +79,31 @@ export function Viewport({
             runningMode: "VIDEO",
             outputFaceBlendshapes: true,
             outputFacialTransformationMatrixes: true
+          }),
+          ObjectDetector.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            scoreThreshold: 0.5,
+            maxResults: 5
           })
         ]);
 
         setHandLandmarker(hand);
         setPoseLandmarker(pose);
         setFaceLandmarker(face);
+        setObjectDetector(detector);
+        addLog("Neural Core initialized: Vision, Pose, and Object Detection active.", "info");
       } catch (e) {
-        console.error("MediaPipe Init Error:", e);
+        console.error("Neural Core Init Error:", e);
         setError("Neural core failed to load. Check browser compatibility.");
+        addLog("Neural Core failed to initialize.", "error");
       }
     };
     initVisionTasks();
-  }, []);
+  }, [addLog]);
 
   const detect = useCallback(() => {
     if (videoRef.current && videoRef.current.readyState >= 2) {
@@ -96,28 +112,29 @@ export function Viewport({
       const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
       const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
       const faceResults = faceLandmarker?.detectForVideo(videoRef.current, startTimeMs);
+      const objectResults = objectDetector?.detectForVideo(videoRef.current, startTimeMs);
       
-      processResults(handResults, poseResults, faceResults);
+      processResults(handResults, poseResults, faceResults, objectResults);
       
       const latency = performance.now() - startTimeMs;
       updatePerformance({ latency: Math.round(latency), fps: 60 });
     }
     requestRef.current = requestAnimationFrame(detect);
-  }, [handLandmarker, poseLandmarker, faceLandmarker, updatePerformance]);
+  }, [handLandmarker, poseLandmarker, faceLandmarker, objectDetector, updatePerformance]);
 
   const processResults = (
     handResults?: HandLandmarkerResult,
     poseResults?: PoseLandmarkerResult,
-    faceResults?: FaceLandmarkerResult
+    faceResults?: FaceLandmarkerResult,
+    objectResults?: ObjectDetectorResult
   ) => {
     const newAnchors: Record<string, TrackingAnchor> = {};
     const timestamp = Date.now();
 
-    // Map helper to normalize 0..1 to Three.js space
     const mapLM = (lm: any) => ({
-      x: (lm.x - 0.5) * -7, // Mirrored X
+      x: (lm.x - 0.5) * -7.5,
       y: (lm.y - 0.5) * -4.5,
-      z: lm.z * -2
+      z: (lm.z || 0) * -2
     });
 
     // 1. PROCESS HANDS
@@ -128,9 +145,8 @@ export function Viewport({
         const confidence = handResults.handedness[index]?.[0]?.score || 0;
 
         const wrist = mapLM(landmarks[0]);
-        const handCenter = mapLM(landmarks[9]); // Middle MCP
+        const handCenter = mapLM(landmarks[9]);
 
-        // Calculate Hand Orientation
         const vWrist = new THREE.Vector3(landmarks[0].x, landmarks[0].y, landmarks[0].z);
         const vMiddle = new THREE.Vector3(landmarks[9].x, landmarks[9].y, landmarks[9].z);
         const vIndex = new THREE.Vector3(landmarks[5].x, landmarks[5].y, landmarks[5].z);
@@ -155,7 +171,7 @@ export function Viewport({
       });
     }
 
-    // 2. PROCESS POSE (Back, Shoulders)
+    // 2. PROCESS POSE
     if (poseResults?.landmarks && poseResults.landmarks.length > 0) {
       const landmarks = poseResults.landmarks[0];
       const leftShoulder = landmarks[11];
@@ -168,8 +184,6 @@ export function Viewport({
       };
 
       const pos = mapLM(midShoulder);
-      
-      // Calculate Back Orientation (based on shoulder line)
       const vL = new THREE.Vector3(leftShoulder.x, leftShoulder.y, leftShoulder.z);
       const vR = new THREE.Vector3(rightShoulder.x, rightShoulder.y, rightShoulder.z);
       const shoulderVec = new THREE.Vector3().subVectors(vR, vL).normalize();
@@ -187,22 +201,20 @@ export function Viewport({
       newAnchors['body'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'body' };
     }
 
-    // 3. PROCESS FACE (Head)
+    // 3. PROCESS FACE
     if (faceResults?.faceLandmarks && faceResults.faceLandmarks.length > 0) {
       const landmarks = faceResults.faceLandmarks[0];
       const nose = landmarks[1];
       const headTop = landmarks[10];
       const chin = landmarks[152];
-      
       const pos = mapLM(nose);
       
-      // Face Orientation
       const vNose = new THREE.Vector3(nose.x, nose.y, nose.z);
       const vTop = new THREE.Vector3(headTop.x, headTop.y, headTop.z);
       const vChin = new THREE.Vector3(chin.x, chin.y, chin.z);
       
       const up = new THREE.Vector3().subVectors(vTop, vChin).normalize();
-      const right = new THREE.Vector3(1, 0, 0); // Simplified lateral
+      const right = new THREE.Vector3(1, 0, 0);
       const forward = new THREE.Vector3().crossVectors(right, up).normalize();
       
       const rotationMatrix = new THREE.Matrix4().makeBasis(right, up, forward);
@@ -216,42 +228,74 @@ export function Viewport({
     }
 
     setAnchors(newAnchors);
-    if (debugMode) drawDebug(handResults, poseResults, faceResults);
+
+    // 4. PROCESS OBJECTS
+    if (objectResults?.detections) {
+      const currentDetections: DetectedObject[] = objectResults.detections.map((det, idx) => {
+        const category = det.categories[0];
+        const boundingBox = det.boundingBox!;
+        return {
+          id: `det-${idx}`,
+          label: category.categoryName,
+          confidence: category.score,
+          box: {
+            originX: boundingBox.originX,
+            originY: boundingBox.originY,
+            width: boundingBox.width,
+            height: boundingBox.height
+          },
+          center: {
+            x: boundingBox.originX + boundingBox.width / 2,
+            y: boundingBox.originY + boundingBox.height / 2
+          }
+        };
+      });
+      setDetections(currentDetections);
+    }
+
+    if (debugMode) drawDebug(handResults, poseResults, faceResults, objectResults);
   };
 
-  const drawDebug = (hands?: HandLandmarkerResult, pose?: PoseLandmarkerResult, face?: FaceLandmarkerResult) => {
+  const drawDebug = (hands?: HandLandmarkerResult, pose?: PoseLandmarkerResult, face?: FaceLandmarkerResult, objects?: ObjectDetectorResult) => {
     if (!canvasRef.current || !videoRef.current) return;
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    const width = canvasRef.current.width;
+    const height = canvasRef.current.height;
+    ctx.clearRect(0, 0, width, height);
     
-    // Draw Hands
+    // Hands
     if (hands?.landmarks) {
       ctx.fillStyle = '#477AFF';
       hands.landmarks.forEach(lms => lms.forEach(lm => {
-        ctx.beginPath(); ctx.arc(lm.x * 1280, lm.y * 720, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lm.x * width, lm.y * height, 3, 0, Math.PI * 2); ctx.fill();
       }));
     }
     
-    // Draw Pose
-    if (pose?.landmarks) {
-      ctx.fillStyle = '#00BFFF';
-      pose.landmarks.forEach(lms => lms.forEach(lm => {
-        if (lm.visibility > 0.5) {
-          ctx.beginPath(); ctx.arc(lm.x * 1280, lm.y * 720, 4, 0, Math.PI * 2); ctx.fill();
-        }
-      }));
+    // Objects
+    if (objects?.detections) {
+      objects.detections.forEach(det => {
+        const box = det.boundingBox!;
+        ctx.strokeStyle = '#00BFFF';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(box.originX, box.originY, box.width, box.height);
+        
+        ctx.fillStyle = '#00BFFF';
+        ctx.font = 'bold 12px Inter';
+        const label = `${det.categories[0].categoryName} (${Math.round(det.categories[0].score * 100)}%)`;
+        ctx.fillText(label, box.originX, box.originY - 5);
+      });
     }
 
-    // Draw Face
-    if (face?.faceLandmarks) {
-      ctx.fillStyle = '#FFFFFF';
-      face.faceLandmarks[0].forEach((lm, i) => {
-        if (i % 10 === 0) { // Every 10th landmark for performance
-          ctx.beginPath(); ctx.arc(lm.x * 1280, lm.y * 720, 1, 0, Math.PI * 2); ctx.fill();
+    // Pose & Face simplified for debug clarity
+    if (pose?.landmarks) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      pose.landmarks.forEach(lms => lms.forEach(lm => {
+        if (lm.visibility > 0.5) {
+          ctx.beginPath(); ctx.arc(lm.x * width, lm.y * height, 2, 0, Math.PI * 2); ctx.fill();
         }
-      });
+      }));
     }
   };
 

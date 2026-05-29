@@ -17,6 +17,22 @@ export interface TrackingAnchor {
   type: string;
 }
 
+export interface DetectedObject {
+  id: string;
+  label: string;
+  confidence: number;
+  box: {
+    originX: number;
+    originY: number;
+    width: number;
+    height: number;
+  };
+  center: {
+    x: number;
+    y: number;
+  };
+}
+
 export interface VFXEffect {
   id: string;
   name: string;
@@ -43,6 +59,7 @@ export interface StudioState {
   mediaSource: MediaSource;
   videoUrl: string | null;
   anchors: Record<string, TrackingAnchor>;
+  detections: DetectedObject[];
   performance: {
     fps: number;
     latency: number;
