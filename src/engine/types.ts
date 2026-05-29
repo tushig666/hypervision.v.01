@@ -22,7 +22,12 @@ export interface VFXEffect {
   material: string[];
   animation: string[];
   active: boolean;
-  params: Record<string, any>;
+  params: {
+    particleBehavior?: string[];
+    lighting?: string[];
+    intensity?: number;
+    color?: string;
+  };
 }
 
 export interface StudioState {
@@ -32,4 +37,5 @@ export interface StudioState {
   fps: number;
   latency: number;
   trackingConfidence: number;
+  engineStatus: 'booting' | 'ready' | 'error';
 }
