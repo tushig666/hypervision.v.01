@@ -14,7 +14,7 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Canonical jsDelivr mirror for pmndrs market assets - highly reliable and CORS friendly
+// Canonical jsDelivr mirror for pmndrs market assets - globally reliable and CORS friendly
 const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {

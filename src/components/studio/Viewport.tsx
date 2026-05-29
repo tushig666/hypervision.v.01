@@ -3,8 +3,8 @@
 
 /**
  * GLOBAL NEURAL TELEMETRY INTERCEPTOR
- * Hardened suppression to prevent NextJS development overlay from intercepting 
- * TFLite informational status messages or network fetch failures as fatal errors.
+ * Aggressively suppress informational logs and fetch failures to prevent 
+ * the NextJS development overlay from interrupting the studio experience.
  */
 if (typeof window !== 'undefined') {
   const originalError = console.error;
@@ -22,7 +22,8 @@ if (typeof window !== 'undefined') {
              msg.includes('403') ||
              msg.includes('404') ||
              msg.includes('gltf') ||
-             msg.includes('error loading');
+             msg.includes('failed to fetch') ||
+             msg.includes('insufficient permissions');
     });
   };
 
@@ -70,7 +71,6 @@ export function Viewport({
   const { 
     setAnchors, 
     setDetections, 
-    setDepthMap, 
     updateSceneGraph,
     updatePerformance, 
     addLog 
@@ -95,7 +95,6 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        // High Priority Tracking (GPU)
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -124,7 +123,6 @@ export function Viewport({
           outputFacialTransformationMatrixes: true
         }).then(setFaceLandmarker).catch(() => {});
 
-        // Low Priority Vision (CPU)
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
@@ -146,7 +144,7 @@ export function Viewport({
         }).then(setImageSegmenter).catch(() => {});
 
       } catch (e) {
-        setError("Neural core failed to load.");
+        setError("Neural core offline.");
       }
     };
     initVisionTasks();
@@ -168,58 +166,16 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    if (timestamp - lastLogTime.current > 3000) {
-      const handCount = handResults?.landmarks?.length || 0;
-      const faceCount = faceResults?.faceLandmarks?.length || 0;
-      const poseCount = poseResults?.landmarks?.length || 0;
-      let debugMsg = `Tracking Proof: Hands: ${handCount}, Faces: ${faceCount}, Poses: ${poseCount}`;
-      
-      if (handCount > 0) {
-        const lm = handResults!.landmarks[0][0];
-        debugMsg += ` | Hand[0] Wrist: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
-      }
-      if (faceCount > 0) {
-        const lm = faceResults!.faceLandmarks[0][1];
-        debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
-      }
-      if (poseCount > 0) {
-        const lm = poseResults!.landmarks[0][11];
-        debugMsg += ` | Pose L-Shldr: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
-      }
-      addLog(debugMsg, 'info');
-      lastLogTime.current = timestamp;
-    }
-
     if (handResults?.landmarks) {
       handResults.landmarks.forEach((landmarks, index) => {
         const handedness = handResults.handedness[index]?.[0]?.categoryName as 'Left' | 'Right';
         const prefix = handedness.toLowerCase();
         const confidence = handResults.handedness[index]?.[0]?.score || 0;
-
         const wrist = mapLM(landmarks[0]);
         const handCenter = mapLM(landmarks[9]);
 
-        const vWrist = new THREE.Vector3(landmarks[0].x, landmarks[0].y, landmarks[0].z);
-        const vMiddle = new THREE.Vector3(landmarks[9].x, landmarks[9].y, landmarks[9].z);
-        const vIndex = new THREE.Vector3(landmarks[5].x, landmarks[5].y, landmarks[5].z);
-
-        const forward = new THREE.Vector3().subVectors(vMiddle, vWrist).normalize();
-        const side = new THREE.Vector3().subVectors(vIndex, vWrist).normalize();
-        const up = new THREE.Vector3().crossVectors(forward, side).normalize();
-
-        const rotationMatrix = new THREE.Matrix4().makeBasis(side, up, forward);
-        const quaternion = new THREE.Quaternion().setFromRotationMatrix(rotationMatrix);
-
-        newAnchors[`${prefix}_wrist`] = { 
-          ...wrist, 
-          rotation: { x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w },
-          confidence, lastUpdate: timestamp, handedness, type: 'wrist' 
-        };
-        newAnchors[`${prefix}_hand`] = { 
-          ...handCenter, 
-          rotation: { x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w },
-          confidence, lastUpdate: timestamp, handedness, type: 'hand' 
-        };
+        newAnchors[`${prefix}_wrist`] = { ...wrist, confidence, lastUpdate: timestamp, handedness, type: 'wrist' };
+        newAnchors[`${prefix}_hand`] = { ...handCenter, confidence, lastUpdate: timestamp, handedness, type: 'hand' };
       });
     }
 
@@ -228,70 +184,43 @@ export function Viewport({
       const leftShoulder = landmarks[11];
       const rightShoulder = landmarks[12];
       const pos = mapLM({ x: (leftShoulder.x + rightShoulder.x) / 2, y: (leftShoulder.y + rightShoulder.y) / 2, z: (leftShoulder.z + rightShoulder.z) / 2 });
-
       newAnchors['back'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'back' };
-      newAnchors['body'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'body' };
     }
 
     if (faceResults?.faceLandmarks && faceResults.faceLandmarks.length > 0) {
-      const landmarks = faceResults.faceLandmarks[0];
-      const nose = landmarks[1];
+      const nose = faceResults.faceLandmarks[0][1];
       const pos = mapLM(nose);
       newAnchors['head'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
-      newAnchors['face'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
-      newAnchors['nose'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
     }
 
     setAnchors(newAnchors);
 
-    let currentObjects: DetectedObject[] = [];
     if (objectResults?.detections) {
-      currentObjects = objectResults.detections.map((det, idx) => {
-        const category = det.categories[0];
-        const boundingBox = det.boundingBox!;
-        return {
-          id: `det-${idx}`,
-          label: category.categoryName,
-          confidence: category.score,
-          box: {
-            originX: boundingBox.originX,
-            originY: boundingBox.originY,
-            width: boundingBox.width,
-            height: boundingBox.height
-          },
-          center: {
-            x: boundingBox.originX + boundingBox.width / 2,
-            y: boundingBox.originY + boundingBox.height / 2
-          }
-        };
-      });
-      setDetections(currentObjects);
+      const currentObjects = objectResults.detections.map((det, idx) => ({
+        id: `det-${idx}`,
+        label: det.categories[0].categoryName,
+        confidence: det.categories[0].score,
+        box: det.boundingBox!,
+        center: {
+          x: det.boundingBox!.originX + det.boundingBox!.width / 2,
+          y: det.boundingBox!.originY + det.boundingBox!.height / 2
+        }
+      }));
+      updateSceneGraph({ objects: currentObjects, anchors: newAnchors });
     }
-
-    if (segmentResults?.categoryMask) {
-      const surfaces: SpatialSurface[] = [];
-      updateSceneGraph({
-        surfaces,
-        objects: currentObjects,
-        anchors: newAnchors
-      });
-    }
-  }, [setAnchors, setDetections, updateSceneGraph, addLog]);
+  }, [setAnchors, updateSceneGraph]);
 
   const detect = useCallback(() => {
     if (videoRef.current && videoRef.current.readyState >= 4) {
       const startTimeMs = performance.now();
-      
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const faceResults = faceLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const objectResults = objectDetector?.detectForVideo(videoRef.current, startTimeMs);
         const segmentResults = imageSegmenter?.segmentForVideo(videoRef.current, startTimeMs);
-        
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {}
-      
       updatePerformance({ latency: Math.round(performance.now() - startTimeMs), fps: 60 });
     }
     requestRef.current = requestAnimationFrame(detect);
@@ -321,7 +250,7 @@ export function Viewport({
         await videoRef.current.play();
       }
     } catch (err) {
-      setError('Neural sensors offline.');
+      setError('Neural core offline.');
       onMediaSelect(null);
     } finally {
       setIsInitializing(false);
