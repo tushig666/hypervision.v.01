@@ -5,6 +5,12 @@ export interface TrackingAnchor {
   x: number;
   y: number;
   z: number;
+  rotation?: {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+  };
   confidence: number;
   lastUpdate: number;
   handedness?: 'Left' | 'Right';
