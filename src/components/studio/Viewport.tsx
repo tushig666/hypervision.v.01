@@ -167,7 +167,6 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    // Throttled Diagnostic Logging
     if (timestamp - lastLogTime.current > 3000) {
       const handCount = handResults?.landmarks?.length || 0;
       const faceCount = faceResults?.faceLandmarks?.length || 0;
@@ -275,7 +274,7 @@ export function Viewport({
   }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, addLog]);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState === 4) {
+    if (videoRef.current && videoRef.current.readyState >= 2) {
       const startTimeMs = performance.now();
       
       try {
@@ -341,13 +340,6 @@ export function Viewport({
         </Canvas>
       </div>
 
-      <canvas 
-        ref={canvasRef}
-        width={1280}
-        height={720}
-        className={`absolute inset-0 w-full h-full z-20 pointer-events-none transition-opacity duration-300 ${debugMode ? 'opacity-100' : 'opacity-0'}`}
-      />
-
       <video 
         ref={videoRef}
         src={videoUrl || undefined}
@@ -384,18 +376,18 @@ export function Viewport({
             exit={{ opacity: 0 }} 
             className="absolute inset-0 flex flex-col items-center justify-start pt-2 lg:pt-4 bg-[#0F0F11] z-40 p-6 text-center"
           >
-            <div className="w-8 h-8 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
-              <Camera className="w-4 h-4 text-primary" />
+            <div className="w-6 h-6 rounded-lg bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
+              <Camera className="w-3 h-3 text-primary" />
             </div>
-            <h2 className="text-lg font-headline font-bold mb-0.5 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-2 text-[9px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
-            {error && <div className="px-4 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full mb-2 text-red-400 text-[9px] font-bold uppercase tracking-widest">{error}</div>}
+            <h2 className="text-base font-headline font-bold mb-0.5 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-2 text-[8px] leading-relaxed">Enable camera for neural tracking.</p>
+            {error && <div className="px-3 py-1 bg-red-500/10 border border-red-500/20 rounded-full mb-2 text-red-400 text-[8px] font-bold uppercase tracking-widest">{error}</div>}
             <div className="flex flex-col sm:flex-row gap-2">
-              <Button onClick={() => onMediaSelect('camera')} className="h-9 px-5 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[9px] rounded-lg shadow-xl transition-all">
+              <Button onClick={() => onMediaSelect('camera')} className="h-8 px-4 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[8px] rounded-lg shadow-xl">
                 <Camera className="mr-2 w-3 h-3" />
                 START CAMERA
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-9 px-5 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[9px] rounded-lg">
+              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-8 px-4 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[8px] rounded-lg">
                 <Upload className="mr-2 w-3 h-3" />
                 IMPORT VIDEO
               </Button>

@@ -14,7 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
+// Using GitHub Raw via JSDelivr for high availability and proper CORS headers
+const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@main/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
