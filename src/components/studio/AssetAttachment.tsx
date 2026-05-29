@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useRef, useState, useMemo, useEffect } from 'react';
@@ -91,15 +90,19 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     setHasError(error);
   };
 
-  useFrame((stateContext) => {
+  useFrame(() => {
     if (!groupRef.current) return;
 
-    // Use a higher confidence threshold for visual stability
+    // FORCED VISIBILITY IN DEBUG MODE OR WHEN TRACKING IS ACTIVE
     const hasData = anchorData && anchorData.confidence > 0.4;
-    const targetVisibility = hasData ? 1 : 0;
+    const targetVisibility = (hasData || debugMode) ? 1 : 0;
     
-    // Direct ref mutation for high-performance visibility lerping
-    visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
+    // Direct ref mutation for high-performance visibility updates
+    if (debugMode) {
+      visibilityRef.current = 1.0;
+    } else {
+      visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
+    }
     
     groupRef.current.visible = visibilityRef.current > 0.01;
     groupRef.current.scale.setScalar(visibilityRef.current * (effect.params.scale || 1));
@@ -114,11 +117,14 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         smoothedRot.current.slerp(targetRot, 0.2);
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
+    } else if (debugMode) {
+      // CENTER OBJECT IN VIEWPORT IF NO TRACKING DATA
+      groupRef.current.position.set(0, 0, 0);
     }
 
     const now = Date.now();
-    if (now - lastLogTime.current > 5000 && hasData) {
-      addLog(`[RenderAudit] ${effect.name} visible | Confidence: ${anchorData.confidence.toFixed(2)}`, 'info');
+    if (now - lastLogTime.current > 5000 && (hasData || debugMode)) {
+      addLog(`[RenderAudit] ${effect.name} visible | Mode: ${debugMode ? 'DEBUG' : 'TRACKING'}`, 'info');
       lastLogTime.current = now;
     }
   });

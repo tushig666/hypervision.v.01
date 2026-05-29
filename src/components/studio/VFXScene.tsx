@@ -1,7 +1,6 @@
-
 "use client";
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
@@ -9,24 +8,30 @@ import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { AssetAttachment } from './AssetAttachment';
 import { resolveAsset } from '@/engine/assets/registry';
 
-function DiagnosticCrown() {
+function VisualAuditCore() {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [error, setError] = useState(false);
-  const path = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models/crown/model.gltf';
+  const path = 'https://pmndrs.github.io/market-assets/models/crown/model.gltf';
 
   useEffect(() => {
     const loader = new GLTFLoader();
     loader.load(
       path,
-      (gltf) => setScene(gltf.scene),
+      (gltf) => {
+        console.log('[VisualProof] Crown GLTF Loaded Successfully');
+        setScene(gltf.scene);
+      },
       undefined,
-      () => setError(true)
+      (err) => {
+        console.error('[VisualProof] Crown Load Failed:', err);
+        setError(true);
+      }
     );
-  }, [path]);
+  }, []);
 
   if (error) {
     return (
-      <Box args={[0.3, 0.3, 0.3]} position={[0, 0, 0]}>
+      <Box args={[0.5, 0.5, 0.5]} position={[0, 0, 0]}>
         <meshBasicMaterial color="#ff0000" wireframe />
       </Box>
     );
@@ -34,7 +39,7 @@ function DiagnosticCrown() {
 
   if (!scene) return null;
 
-  return <primitive object={scene} position={[0, 0, 0]} />;
+  return <primitive object={scene} position={[0, 0, 0]} scale={[1, 1, 1]} />;
 }
 
 interface VFXSceneProps {
@@ -49,8 +54,8 @@ export function VFXScene({ effects = [], anchors = {}, debugMode = false }: VFXS
       <ambientLight intensity={1.5} />
       <pointLight position={[10, 10, 10]} intensity={2.0} />
       
-      {/* 1. DIAGNOSTIC ISOLATION CROWN */}
-      <DiagnosticCrown />
+      {/* 1. MANDATORY VISUAL AUDIT TARGET */}
+      <VisualAuditCore />
 
       {/* 2. DYNAMIC TRACKED EFFECTS */}
       {effects.map((effect) => {

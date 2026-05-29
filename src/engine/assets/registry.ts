@@ -1,4 +1,3 @@
-
 /**
  * @fileOverview Production-Grade Asset Registry.
  * Maps high-level concepts to 3D assets and environmental VFX.
@@ -14,8 +13,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Canonical jsDelivr mirror for pmndrs market assets - globally reliable and CORS friendly
-const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models';
+// Using pmndrs github pages as the most stable mirror for these assets
+const BASE_URL = 'https://pmndrs.github.io/market-assets/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
