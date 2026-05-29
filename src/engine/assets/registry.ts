@@ -14,11 +14,13 @@ export interface AssetMetadata {
   anchor: string;
 }
 
+const BASE_URL = 'https://raw.githubusercontent.com/pmndrs/market-assets/master/models';
+
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
     id: 'sword',
     type: 'weapon',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/sword/model.gltf',
+    path: `${BASE_URL}/sword/model.gltf`,
     scale: [1.2, 1.2, 1.2],
     positionOffset: [0, 0, 0],
     rotationOffset: [Math.PI / 2, 0, -Math.PI / 2],
@@ -27,7 +29,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'shield': {
     id: 'shield',
     type: 'accessory',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/shield/model.gltf',
+    path: `${BASE_URL}/shield/model.gltf`,
     scale: [0.8, 0.8, 0.8],
     positionOffset: [0, 0, 0.2],
     rotationOffset: [0, Math.PI, 0],
@@ -36,7 +38,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'crown': {
     id: 'crown',
     type: 'accessory',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/crown/model.gltf',
+    path: `${BASE_URL}/crown/model.gltf`,
     scale: [0.5, 0.5, 0.5],
     positionOffset: [0, 0.3, 0],
     rotationOffset: [0, 0, 0],
@@ -45,7 +47,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'wings': {
     id: 'wings',
     type: 'wings',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/wings/model.gltf',
+    path: `${BASE_URL}/wings/model.gltf`,
     scale: [2.0, 2.0, 2.0],
     positionOffset: [0, 0, -0.2],
     rotationOffset: [0, 0, 0],
@@ -54,7 +56,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'portal': {
     id: 'portal',
     type: 'spatial',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/disk/model.gltf',
+    path: `${BASE_URL}/disk/model.gltf`,
     scale: [3.0, 0.1, 3.0],
     positionOffset: [0, 0.05, 0],
     rotationOffset: [0, 0, 0],
@@ -63,7 +65,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'hologram': {
     id: 'hologram',
     type: 'spatial',
-    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/monitor/model.gltf',
+    path: `${BASE_URL}/monitor/model.gltf`,
     scale: [1.5, 1.5, 1.5],
     positionOffset: [0, 0, 0.1],
     rotationOffset: [0, 0, 0],

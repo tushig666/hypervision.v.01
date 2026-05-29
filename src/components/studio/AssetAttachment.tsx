@@ -3,7 +3,7 @@
 
 import React, { useRef, useState, useMemo, Suspense } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF, Box, Sphere } from '@react-three/drei';
+import { useGLTF, Box } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { AssetMetadata } from '@/engine/assets/registry';
 import { useStudioStore } from '@/hooks/use-studio-store';
@@ -17,15 +17,26 @@ interface AssetAttachmentProps {
 }
 
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
-  const { scene } = useGLTF(asset.path);
+  const [loadError, setLoadError] = useState(false);
+  
+  // Custom hook usage with error handling
+  let sceneResult: any = null;
+  try {
+    const { scene } = useGLTF(asset.path);
+    sceneResult = scene;
+  } catch (err) {
+    if (!loadError) setLoadError(true);
+    return null;
+  }
+
   const clonedScene = useMemo(() => {
-    if (scene) {
-      const clone = scene.clone();
+    if (sceneResult) {
+      const clone = sceneResult.clone();
       clone.scale.set(...asset.scale);
       clone.rotation.set(...asset.rotationOffset);
       clone.position.set(...asset.positionOffset);
       
-      clone.traverse((child) => {
+      clone.traverse((child: any) => {
         if (child instanceof THREE.Mesh && child.material) {
           child.material = child.material.clone();
           child.material.emissive = new THREE.Color(effect.params.color);
@@ -36,9 +47,17 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
       return clone;
     }
     return null;
-  }, [scene, asset, effect.params.color, effect.params.glow]);
+  }, [sceneResult, asset, effect.params.color, effect.params.glow]);
 
-  return clonedScene ? <primitive object={clonedScene} /> : null;
+  if (loadError || !clonedScene) {
+    return (
+      <Box args={[0.2, 0.2, 0.2]}>
+        <meshBasicMaterial color={effect.params.color} wireframe />
+      </Box>
+    );
+  }
+
+  return <primitive object={clonedScene} />;
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {

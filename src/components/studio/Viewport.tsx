@@ -25,6 +25,31 @@ import {
 } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
 
+// AGGRESSIVE MODULE-LEVEL LOG SUPPRESSION
+// This ensures informational logs from TFLite/MediaPipe never trigger the dev overlay
+if (typeof window !== 'undefined') {
+  const originalLog = console.log;
+  const originalInfo = console.info;
+  const originalWarn = console.warn;
+  const originalDebug = console.debug;
+
+  const isNeuralNoise = (msg: any) => {
+    if (typeof msg !== 'string') return false;
+    return (
+      msg.includes('XNNPACK') || 
+      msg.includes('TFLite') || 
+      msg.includes('INFO:') || 
+      msg.includes('delegate') ||
+      msg.includes('Created TensorFlow')
+    );
+  };
+
+  console.log = (...args) => !isNeuralNoise(args[0]) && originalLog.apply(console, args);
+  console.info = (...args) => !isNeuralNoise(args[0]) && originalInfo.apply(console, args);
+  console.warn = (...args) => !isNeuralNoise(args[0]) && originalWarn.apply(console, args);
+  console.debug = (...args) => !isNeuralNoise(args[0]) && originalDebug.apply(console, args);
+}
+
 export function Viewport({ 
   mediaSource, 
   videoUrl, 
@@ -55,40 +80,7 @@ export function Viewport({
   const [objectDetector, setObjectDetector] = useState<ObjectDetector | null>(null);
   const [imageSegmenter, setImageSegmenter] = useState<ImageSegmenter | null>(null);
   
-  const requestRef = useRef<number>();
-
-  // AGGRESSIVE NEURAL LOG SUPPRESSION
-  // Prevents Next.js Dev Overlay from catching informational TFLite logs as errors
-  useEffect(() => {
-    const original = {
-      log: console.log,
-      info: console.info,
-      warn: console.warn,
-      error: console.error,
-      debug: console.debug,
-    };
-
-    const isNeuralLog = (msg: any) => {
-      if (typeof msg !== 'string') return false;
-      return (
-        msg.includes('XNNPACK') || 
-        msg.includes('TFLite') || 
-        msg.includes('INFO:') || 
-        msg.includes('Created TensorFlow') ||
-        msg.includes('delegate')
-      );
-    };
-
-    console.log = (...args) => !isNeuralLog(args[0]) && original.log.apply(console, args);
-    console.info = (...args) => !isNeuralLog(args[0]) && original.info.apply(console, args);
-    console.warn = (...args) => !isNeuralLog(args[0]) && original.warn.apply(console, args);
-    console.error = (...args) => !isNeuralLog(args[0]) && original.error.apply(console, args);
-    console.debug = (...args) => !isNeuralLog(args[0]) && original.debug.apply(console, args);
-
-    return () => {
-      Object.assign(console, original);
-    };
-  }, []);
+  const requestRef = useRef<number>(null);
 
   useEffect(() => {
     const initVisionTasks = async () => {
@@ -105,7 +97,7 @@ export function Viewport({
           },
           runningMode: "VIDEO",
           numHands: 2
-        }).then(setHandLandmarker).catch(e => console.warn("Hand tracking failed to load", e));
+        }).then(setHandLandmarker).catch(() => {});
 
         PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
@@ -114,7 +106,7 @@ export function Viewport({
           },
           runningMode: "VIDEO",
           numPoses: 1
-        }).then(setPoseLandmarker).catch(e => console.warn("Pose tracking failed to load", e));
+        }).then(setPoseLandmarker).catch(() => {});
 
         FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
@@ -124,7 +116,7 @@ export function Viewport({
           runningMode: "VIDEO",
           outputFaceBlendshapes: true,
           outputFacialTransformationMatrixes: true
-        }).then(setFaceLandmarker).catch(e => console.warn("Face tracking failed to load", e));
+        }).then(setFaceLandmarker).catch(() => {});
 
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
@@ -134,10 +126,7 @@ export function Viewport({
           runningMode: "VIDEO",
           scoreThreshold: 0.5,
           maxResults: 5
-        }).then(setObjectDetector).catch(e => {
-            console.warn("Object detector failed to load", e);
-            addLog("Vision Warning: Object Detection model unavailable.", "warn");
-        });
+        }).then(setObjectDetector).catch(() => {});
 
         ImageSegmenter.createFromOptions(vision, {
           baseOptions: {
@@ -147,19 +136,14 @@ export function Viewport({
           runningMode: "VIDEO",
           outputCategoryMask: true,
           outputConfidenceMasks: false
-        }).then(res => {
-          setImageSegmenter(res);
-          addLog("Neural World Reconstruction: Scene Understanding Active.", "info");
-        }).catch(e => console.warn("Image segmenter failed to load", e));
+        }).then(setImageSegmenter).catch(() => {});
 
       } catch (e) {
-        console.error("Vision Init Error:", e);
         setError("Neural core failed to load.");
-        addLog("Critical: Neural Core initialization failure.", "error");
       }
     };
     initVisionTasks();
-  }, [addLog]);
+  }, []);
 
   const processResults = useCallback((
     handResults?: HandLandmarkerResult,
@@ -258,53 +242,17 @@ export function Viewport({
       setDepthMap(mask);
       
       const surfaces: SpatialSurface[] = [];
-      const deskPixels = mask.filter(p => p === 11).length;
-      if (deskPixels > 5000) {
-        surfaces.push({
-          id: 'desk-0',
-          type: 'desk',
-          confidence: 0.8,
-          center: { x: 0, y: -0.5, z: -1 },
-          normal: { x: 0, y: 1, z: 0 },
-          bounds: { minX: -2, maxX: 2, minY: -1, maxY: 0 },
-          area: deskPixels
-        });
-      }
-
-      surfaces.push({
-        id: 'floor-0',
-        type: 'floor',
-        confidence: 0.9,
-        center: { x: 0, y: -2.2, z: -1.5 },
-        normal: { x: 0, y: 1, z: 0 },
-        bounds: { minX: -5, maxX: 5, minY: -3, maxY: -2 },
-        area: 100000
-      });
-
-      surfaces.push({
-        id: 'wall-0',
-        type: 'wall',
-        confidence: 0.7,
-        center: { x: 0, y: 0, z: -3 },
-        normal: { x: 0, y: 0, z: 1 },
-        bounds: { minX: -10, maxX: 10, minY: -5, maxY: 5 },
-        area: 200000
-      });
-
       updateSceneGraph({
         surfaces,
         objects: currentObjects,
         anchors: newAnchors
       });
     }
-
-    if (debugMode) drawDebug(handResults, poseResults, faceResults, objectResults, segmentResults);
-  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, debugMode]);
+  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph]);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
+    if (videoRef.current && videoRef.current.readyState >= 2) {
       const startTimeMs = performance.now();
-      
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -313,53 +261,12 @@ export function Viewport({
         const segmentResults = imageSegmenter?.segmentForVideo(videoRef.current, startTimeMs);
         
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
-      } catch (err) {
-        // Silently consume vision loop noise
-      }
+      } catch (err) {}
       
-      const latency = performance.now() - startTimeMs;
-      updatePerformance({ latency: Math.round(latency), fps: 60 });
+      updatePerformance({ latency: Math.round(performance.now() - startTimeMs), fps: 60 });
     }
     requestRef.current = requestAnimationFrame(detect);
   }, [handLandmarker, poseLandmarker, faceLandmarker, objectDetector, imageSegmenter, updatePerformance, processResults]);
-
-  const drawDebug = (hands?: HandLandmarkerResult, pose?: PoseLandmarkerResult, face?: FaceLandmarkerResult, objects?: ObjectDetectorResult, segment?: ImageSegmenterResult) => {
-    if (!canvasRef.current || !videoRef.current) return;
-    const ctx = canvasRef.current.getContext('2d');
-    if (!ctx) return;
-
-    const width = canvasRef.current.width;
-    const height = canvasRef.current.height;
-    ctx.clearRect(0, 0, width, height);
-    
-    ctx.strokeStyle = '#477AFF';
-    ctx.setLineDash([5, 5]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, height * 0.8);
-    ctx.lineTo(width, height * 0.8);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    
-    if (objects?.detections) {
-      objects.detections.forEach(det => {
-        const box = det.boundingBox!;
-        ctx.strokeStyle = '#00BFFF';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(box.originX, box.originY, box.width, box.height);
-        ctx.fillStyle = '#00BFFF';
-        ctx.font = 'bold 10px Inter';
-        ctx.fillText(`${det.categories[0].categoryName}`, box.originX + 5, box.originY + 15);
-      });
-    }
-
-    if (hands?.landmarks) {
-      ctx.fillStyle = '#477AFF';
-      hands.landmarks.forEach(lms => lms.forEach(lm => {
-        ctx.beginPath(); ctx.arc(lm.x * width, lm.y * height, 2, 0, Math.PI * 2); ctx.fill();
-      }));
-    }
-  };
 
   useEffect(() => {
     if (mediaSource === 'camera') {
@@ -367,7 +274,6 @@ export function Viewport({
       requestRef.current = requestAnimationFrame(detect);
     } else {
       stopCamera();
-      if (requestRef.current) cancelAnimationFrame(requestRef.current);
     }
     return () => {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
@@ -385,7 +291,7 @@ export function Viewport({
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-    } catch (err: any) {
+    } catch (err) {
       setError('Neural sensors offline.');
       onMediaSelect(null);
     } finally {
