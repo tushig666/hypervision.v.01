@@ -1,103 +1,62 @@
 
 "use client";
 
-import React from 'react';
-import { VFXEffect, TrackingAnchor, SpatialSurface } from '@/engine/types';
-import { AssetAttachment } from './AssetAttachment';
-import { resolveAsset } from '@/engine/assets/registry';
-import { useStudioStore } from '@/hooks/use-studio-store';
-import { Grid } from '@react-three/drei';
+import React, { useEffect } from 'react';
+import { useGLTF, PerspectiveCamera } from '@react-three/drei';
+import * as THREE from 'three';
 
-interface VFXSceneProps {
-  effects: VFXEffect[];
-  anchors: Record<string, TrackingAnchor>;
-  debugMode?: boolean;
-}
+function DiagnosticCrown() {
+  // Loading from the pmndrs market mirror
+  const { scene } = useGLTF('https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/crown/model.gltf');
+  
+  useEffect(() => {
+    let meshCount = 0;
+    const materials = new Set();
+    
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        meshCount++;
+        if (child.material) {
+          if (Array.isArray(child.material)) {
+            child.material.forEach(m => materials.add(m));
+          } else {
+            materials.add(child.material);
+          }
+        }
+      }
+    });
 
-function SurfaceHelper({ surface }: { surface: SpatialSurface }) {
-  const color = surface.type === 'floor' ? '#477AFF' : surface.type === 'wall' ? '#00BFFF' : '#FFD700';
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    // DIRECT RUNTIME EVIDENCE
+    console.log('--- HYPERVISION DIAGNOSTIC AUDIT ---');
+    console.log('Asset: Crown');
+    console.log('Mesh Count:', meshCount);
+    console.log('Material Count:', materials.size);
+    console.log('Bounding Box Size:', size);
+    console.log('Position:', scene.position);
+    console.log('Visible:', scene.visible);
+    console.log('------------------------------------');
+  }, [scene]);
+
   return (
-    <group position={[surface.center.x, surface.center.y, surface.center.z]}>
-      <mesh rotation={surface.type === 'wall' ? [0, 0, 0] : [-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[surface.bounds.maxX - surface.bounds.minX, surface.bounds.maxY - surface.bounds.minY]} />
-        <meshBasicMaterial color={color} transparent opacity={0.1} wireframe />
-      </mesh>
-      <Grid args={[10, 10]} sectionColor={color} cellColor={color} infiniteGrid fadeDistance={20} position={[0, 0.01, 0]} rotation={surface.type === 'wall' ? [0, 0, 0] : [-Math.PI / 2, 0, 0]} />
-    </group>
+    <primitive 
+      object={scene} 
+      position={[0, 0, 0]} 
+      scale={[1, 1, 1]} 
+      rotation={[0, 0, 0]} 
+    />
   );
 }
 
-export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
-  const { state } = useStudioStore();
-
-  const resolveTargetAnchor = (effect: VFXEffect): TrackingAnchor | undefined => {
-    const target = effect.anchor.toLowerCase();
-
-    // 1. Check Body Anchors
-    if (anchors[target]) return anchors[target];
-    if (target === 'hand' || target === 'wrist') return anchors[`right_${target}`] || anchors[`left_${target}`];
-
-    // 2. Check Surface Anchors (Environment)
-    const surface = state.sceneGraph.surfaces.find(s => s.type === target);
-    if (surface) {
-      return {
-        x: surface.center.x,
-        y: surface.center.y,
-        z: surface.center.z,
-        confidence: surface.confidence,
-        lastUpdate: Date.now(),
-        type: surface.type
-      };
-    }
-
-    // 3. Check Object Anchors (Vision)
-    const detection = state.detections.find(d => d.label.toLowerCase() === target);
-    if (detection) {
-      return {
-        x: (detection.center.x / 1280 - 0.5) * -7.5,
-        y: (detection.center.y / 720 - 0.5) * -4.5,
-        z: -2.5,
-        confidence: detection.confidence,
-        lastUpdate: Date.now(),
-        type: 'object'
-      };
-    }
-
-    return undefined;
-  };
-
+export function VFXScene() {
   return (
     <>
-      {/* DIAGNOSTIC RENDER PROOF: Static 1m Red Cube at Origin */}
-      <mesh position={[0, 0, 0]}>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={0.5} />
-      </mesh>
-
-      <ambientLight intensity={1.0} />
+      <ambientLight intensity={1.5} />
       <pointLight position={[10, 10, 10]} intensity={2.0} />
-      
-      {debugMode && state.sceneGraph.surfaces.map(surface => (
-        <SurfaceHelper key={surface.id} surface={surface} />
-      ))}
-
-      {effects.filter(e => e.active).map((effect) => {
-        const anchorData = resolveTargetAnchor(effect);
-        const asset = resolveAsset(effect.name) || resolveAsset(effect.type);
-        
-        if (asset) {
-          return (
-            <AssetAttachment 
-              key={effect.id} 
-              effect={effect} 
-              anchorData={anchorData} 
-              asset={asset}
-              debugMode={debugMode}
-            />
-          );
-        }
-        return null;
-      })}
+      <DiagnosticCrown />
     </>
   );
 }
