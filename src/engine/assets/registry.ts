@@ -14,8 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using jsDelivr as the most reliable mirror for pmndrs market assets
-const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models';
+// Canonical Supabase mirror for pmndrs market assets - most stable for fetch/CORS
+const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {

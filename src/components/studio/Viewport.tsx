@@ -17,7 +17,9 @@ if (typeof window !== 'undefined') {
            combined.includes('tflite') || 
            combined.includes('delegate') || 
            combined.includes('failed to fetch') ||
-           combined.includes('could not load');
+           combined.includes('could not load') ||
+           combined.includes('403') ||
+           combined.includes('404');
   };
 
   console.error = (...args) => isSuppressedMessage(args) ? null : originalError.apply(console, args);
