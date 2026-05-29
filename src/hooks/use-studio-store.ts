@@ -2,48 +2,67 @@
 'use client';
 
 import { useState, useCallback, useMemo, useEffect } from 'react';
-import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject, SceneGraph, SpatialSurface } from '@/engine/types';
+import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject, SceneGraph } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 import { useDoc } from '@/firebase/firestore/use-doc';
 import { toast } from '@/hooks/use-toast';
+import mitt from 'mitt';
+
+// 1. GLOBAL SINGLETON STATE
+type StoreEvents = { update: any };
+const emitter = mitt<StoreEvents>();
+
+let globalState: StudioState = {
+  isRecording: false,
+  isLoading: false,
+  debugMode: false,
+  activeEffects: [],
+  mediaSource: null,
+  videoUrl: null,
+  anchors: {},
+  detections: [],
+  depthMap: null,
+  sceneGraph: {
+    surfaces: [],
+    anchors: {},
+    objects: [],
+    lastUpdate: Date.now()
+  },
+  performance: {
+    fps: 0,
+    latency: 0,
+    tracking: 0,
+  }
+};
+
+let globalLogs: { id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[] = [];
+
+// Helper to update global state and notify all hook instances
+const updateGlobal = (next: Partial<StudioState>) => {
+  globalState = { ...globalState, ...next };
+  emitter.emit('update', { state: globalState, logs: globalLogs });
+};
+
+const updateLogs = (nextLogs: typeof globalLogs) => {
+  globalLogs = nextLogs;
+  emitter.emit('update', { state: globalState, logs: globalLogs });
+};
 
 export function useStudioStore() {
   const db = useFirestore();
   const { user } = useUser();
   const currentProjectId = "default-project";
   
-  // 1. ENGINE & TRACKING STATE (LOCAL ONLY)
-  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections' | 'depthMap' | 'sceneGraph'>>({
-    isRecording: false,
-    isLoading: false,
-    debugMode: false,
-    mediaSource: null,
-    videoUrl: null,
-    performance: {
-      fps: 0,
-      latency: 0,
-      tracking: 0,
-    }
-  });
+  // 2. LOCAL BINDING TO SINGLETON
+  const [localState, setLocalState] = useState({ state: globalState, logs: globalLogs });
 
-  const [anchors, setAnchors] = useState<Record<string, TrackingAnchor>>({});
-  const [detections, setDetections] = useState<DetectedObject[]>([]);
-  const [depthMap, setDepthMap] = useState<Float32Array | null>(null);
-  const [sceneGraph, setSceneGraph] = useState<SceneGraph>({
-    surfaces: [],
-    anchors: {},
-    objects: [],
-    lastUpdate: Date.now()
-  });
-  const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
+  useEffect(() => {
+    emitter.on('update', setLocalState);
+    return () => emitter.off('update', setLocalState);
+  }, []);
 
-  // 2. VFX STATE (LOCAL SOURCE OF TRUTH)
-  const [activeEffects, setActiveEffects] = useState<VFXEffect[]>([]);
-
-  // 3. FIRESTORE PERSISTENCE LAYER
+  // 3. FIRESTORE PERSISTENCE
   const projectRef = useMemo(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid, 'projects', currentProjectId);
@@ -53,13 +72,14 @@ export function useStudioStore() {
 
   // Sync initial load from Firestore
   useEffect(() => {
-    if (projectData?.effects && activeEffects.length === 0) {
-      setActiveEffects(projectData.effects);
+    if (projectData?.effects && globalState.activeEffects.length === 0) {
+      updateGlobal({ activeEffects: projectData.effects });
     }
   }, [projectData]);
 
   const addLog = useCallback((message: string, type: 'info' | 'warn' | 'error' | 'ai' = 'info') => {
-    setLogs((prev) => [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...prev].slice(0, 50));
+    const nextLogs = [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...globalLogs].slice(0, 50);
+    updateLogs(nextLogs);
   }, []);
 
   const saveToFirestore = useCallback((effects: VFXEffect[]) => {
@@ -69,71 +89,69 @@ export function useStudioStore() {
       updatedAt: serverTimestamp(),
       userId: user.uid,
     };
-    setDoc(projectRef, data, { merge: true })
-      .catch(() => {
-        // Silent fail for persistence to keep UI smooth
-      });
+    setDoc(projectRef, data, { merge: true }).catch(() => {});
   }, [user, projectRef]);
 
-  // 4. ATOMIC MUTATIONS (OPTIMISTIC)
+  // 4. ATOMIC MUTATIONS
   const addEffect = useCallback((effect: VFXEffect) => {
-    setActiveEffects((prev) => {
-      const next = [...prev, effect];
-      saveToFirestore(next);
-      return next;
-    });
+    const nextEffects = [...globalState.activeEffects, effect];
+    updateGlobal({ activeEffects: nextEffects });
+    saveToFirestore(nextEffects);
     addLog(`Effect injected: ${effect.name}`, 'ai');
     toast({ title: "Effect Added", description: `"${effect.name}" is now tracking ${effect.anchor}.` });
   }, [addLog, saveToFirestore]);
 
   const removeEffect = useCallback((id: string) => {
-    setActiveEffects((prev) => {
-      const next = prev.filter((e) => e.id !== id);
-      saveToFirestore(next);
-      return next;
-    });
+    const nextEffects = globalState.activeEffects.filter((e) => e.id !== id);
+    updateGlobal({ activeEffects: nextEffects });
+    saveToFirestore(nextEffects);
   }, [saveToFirestore]);
 
   const updateEffectParams = useCallback((id: string, params: Partial<VFXEffect['params']>) => {
-    setActiveEffects((prev) => {
-      const next = prev.map((e) => e.id === id ? { ...e, params: { ...e.params, ...params } } : e);
-      saveToFirestore(next);
-      return next;
-    });
+    const nextEffects = globalState.activeEffects.map((e) => e.id === id ? { ...e, params: { ...e.params, ...params } } : e);
+    updateGlobal({ activeEffects: nextEffects });
+    saveToFirestore(nextEffects);
   }, [saveToFirestore]);
 
   const setMediaSource = useCallback((source: MediaSource, url: string | null = null) => {
-    setEngineState(prev => ({ ...prev, mediaSource: source, videoUrl: url }));
-    if (source === null) {
-      setAnchors({});
-      setDetections([]);
-      setDepthMap(null);
-      setSceneGraph({ surfaces: [], anchors: {}, objects: [], lastUpdate: Date.now() });
-    }
+    updateGlobal({ 
+      mediaSource: source, 
+      videoUrl: url,
+      anchors: source === null ? {} : globalState.anchors,
+      detections: source === null ? [] : globalState.detections,
+      sceneGraph: source === null ? { surfaces: [], anchors: {}, objects: [], lastUpdate: Date.now() } : globalState.sceneGraph
+    });
   }, []);
 
   const updatePerformance = useCallback((perf: Partial<StudioState['performance']>) => {
-    setEngineState(prev => ({ ...prev, performance: { ...prev.performance, ...perf } }));
+    updateGlobal({ performance: { ...globalState.performance, ...perf } });
   }, []);
 
   const updateSceneGraph = useCallback((update: Partial<SceneGraph>) => {
-    setSceneGraph(prev => ({ ...prev, ...update, lastUpdate: Date.now() }));
+    updateGlobal({ sceneGraph: { ...globalState.sceneGraph, ...update, lastUpdate: Date.now() } });
+  }, []);
+
+  const setAnchors = useCallback((anchors: Record<string, TrackingAnchor>) => {
+    updateGlobal({ anchors });
+  }, []);
+
+  const setDetections = useCallback((detections: DetectedObject[]) => {
+    updateGlobal({ detections });
   }, []);
 
   return {
-    state: { ...engineState, activeEffects, anchors, detections, depthMap, sceneGraph },
-    logs,
+    state: localState.state,
+    logs: localState.logs,
     addEffect,
     removeEffect,
     updateEffectParams,
     setMediaSource,
     setAnchors,
     setDetections,
-    setDepthMap,
     updateSceneGraph,
     updatePerformance,
     addLog,
-    setDebugMode: (debug: boolean) => setEngineState(p => ({ ...p, debugMode: debug })),
-    setIsRecording: (rec: boolean) => setEngineState(p => ({ ...p, isRecording: rec })),
+    setDebugMode: (debug: boolean) => updateGlobal({ debugMode: debug }),
+    setIsRecording: (rec: boolean) => updateGlobal({ isRecording: rec }),
   };
 }
