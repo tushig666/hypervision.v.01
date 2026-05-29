@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useRef, useState, useMemo, Suspense } from 'react';
+import React, { useRef, useState, useMemo, Suspense, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, Box } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
@@ -35,6 +35,7 @@ class ModelErrorBoundary extends React.Component<{ children: React.ReactNode, fa
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   // useGLTF will throw an error if fetch fails, which will be caught by ModelErrorBoundary
   const { scene } = useGLTF(asset.path);
+  const { addLog } = useStudioStore();
 
   const clonedScene = useMemo(() => {
     if (scene) {
@@ -43,8 +44,10 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
       clone.rotation.set(...asset.rotationOffset);
       clone.position.set(...asset.positionOffset);
       
+      let meshCount = 0;
       clone.traverse((child: any) => {
         if (child instanceof THREE.Mesh) {
+          meshCount++;
           if (child.material) {
             child.material = child.material.clone();
             child.material.emissive = new THREE.Color(effect.params.color);
@@ -53,18 +56,24 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
           }
         }
       });
-      return clone;
+      return { clone, meshCount };
     }
     return null;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
+  useEffect(() => {
+    if (clonedScene) {
+      addLog(`[RenderProof] ${asset.id} mesh loaded. Sub-mesh count: ${clonedScene.meshCount}`, 'info');
+    }
+  }, [clonedScene, asset.id, addLog]);
+
   if (!clonedScene) return null;
-  return <primitive object={clonedScene} />;
+  return <primitive object={clonedScene.clone} />;
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const { state, addLog } = useStudioStore();
+  const { addLog } = useStudioStore();
   
   const [smoothedPos] = useState(() => new THREE.Vector3());
   const [smoothedRot] = useState(() => new THREE.Quaternion());
@@ -77,11 +86,14 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const hasData = anchorData && anchorData.confidence > 0.4;
     let targetVisibility = hasData ? 1 : 0;
     
-    // Frustum check for performance logging
+    // FRUSTUM CHECK (DIRECT OBSERVATION)
     const frustum = new THREE.Frustum();
     const matrix = new THREE.Matrix4().multiplyMatrices(stateContext.camera.projectionMatrix, stateContext.camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
-    const inFrustum = frustum.containsPoint(groupRef.current.position);
+    
+    const worldPos = new THREE.Vector3();
+    groupRef.current.getWorldPosition(worldPos);
+    const inFrustum = frustum.containsPoint(worldPos);
 
     setVisibility(v => THREE.MathUtils.lerp(v, targetVisibility, 0.1));
     groupRef.current.visible = visibility > 0.01;
@@ -102,7 +114,8 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const now = Date.now();
     if (now - lastLogTime.current > 3000 && hasData) {
       const pos = groupRef.current.position;
-      addLog(`[RenderAudit] ${effect.name} | Pos: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)} | Frustum: ${inFrustum}`, 'info');
+      const rot = groupRef.current.rotation;
+      addLog(`[Telemetry] ${effect.name} | Pos: (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) | Rot: (${rot.x.toFixed(2)}, ${rot.y.toFixed(2)}) | Frustum: ${inFrustum} | Visible: ${groupRef.current.visible}`, 'info');
       lastLogTime.current = now;
     }
   });

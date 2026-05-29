@@ -26,32 +26,38 @@ import {
 import * as THREE from 'three';
 
 /**
- * GLOBAL NEURAL LOG FILTER
- * High-performance interception to prevent TFLite informational logs 
- * from triggering the Next.js development error overlay.
+ * MODULE-LEVEL CONSOLE INTERCEPTOR
+ * Hardened suppression to prevent NextJS development overlay from intercepting 
+ * TFLite informational status messages as fatal errors.
  */
 if (typeof window !== 'undefined') {
-  const originalError = console.error;
   const originalLog = console.log;
   const originalInfo = console.info;
+  const originalWarn = console.warn;
+  const originalError = console.error;
+  const originalDebug = console.debug;
 
   const isNeuralNoise = (msg: any) => {
     if (typeof msg !== 'string') return false;
-    return msg.includes('XNNPACK') || msg.includes('TFLite') || msg.includes('INFO:');
+    const m = msg.toLowerCase();
+    return m.includes('xnnpack') || 
+           m.includes('tflite') || 
+           m.includes('info:') || 
+           m.includes('created tensorflow') ||
+           m.includes('delegate') ||
+           m.includes('inference');
   };
 
-  console.error = (...args) => {
-    if (isNeuralNoise(args[0])) return;
-    originalError.apply(console, args);
+  const wrap = (original: Function) => (...args: any[]) => {
+    if (args[0] && isNeuralNoise(args[0])) return;
+    original.apply(console, args);
   };
-  console.log = (...args) => {
-    if (isNeuralNoise(args[0])) return;
-    originalLog.apply(console, args);
-  };
-  console.info = (...args) => {
-    if (isNeuralNoise(args[0])) return;
-    originalInfo.apply(console, args);
-  };
+
+  console.log = wrap(originalLog);
+  console.info = wrap(originalInfo);
+  console.warn = wrap(originalWarn);
+  console.error = wrap(originalError);
+  console.debug = wrap(originalDebug);
 }
 
 export function Viewport({ 
@@ -94,7 +100,7 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        // High Priority: Body/Hand/Face (GPU)
+        // High Priority Tracking (GPU)
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -123,7 +129,7 @@ export function Viewport({
           outputFacialTransformationMatrixes: true
         }).then(setFaceLandmarker).catch(() => {});
 
-        // Object Detection and Segmentation (CPU to avoid WebGL context limits)
+        // Low Priority Vision (CPU to free up WebGL contexts)
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
@@ -167,18 +173,24 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
+    // THROTTLED DIAGNOSTIC LOGGING (DIRECT OBSERVATION)
     if (timestamp - lastLogTime.current > 3000) {
       const handCount = handResults?.landmarks?.length || 0;
       const faceCount = faceResults?.faceLandmarks?.length || 0;
-      let debugMsg = `Telemetry: Hands: ${handCount}, Faces: ${faceCount}`;
+      const poseCount = poseResults?.landmarks?.length || 0;
+      let debugMsg = `Tracking Proof: Hands: ${handCount}, Faces: ${faceCount}, Poses: ${poseCount}`;
       
       if (handCount > 0) {
         const lm = handResults!.landmarks[0][0];
-        debugMsg += ` | Hand[0] Wrist: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`;
+        debugMsg += ` | Hand[0] Wrist: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
       }
       if (faceCount > 0) {
         const lm = faceResults!.faceLandmarks[0][1];
-        debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`;
+        debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
+      }
+      if (poseCount > 0) {
+        const lm = poseResults!.landmarks[0][11]; // Left shoulder
+        debugMsg += ` | Pose L-Shldr: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
       }
       addLog(debugMsg, 'info');
       lastLogTime.current = timestamp;
@@ -232,6 +244,8 @@ export function Viewport({
       const nose = landmarks[1];
       const pos = mapLM(nose);
       newAnchors['head'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
+      newAnchors['face'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
+      newAnchors['nose'] = { ...pos, confidence: 0.9, lastUpdate: timestamp, type: 'head' };
     }
 
     setAnchors(newAnchors);
@@ -274,7 +288,7 @@ export function Viewport({
   }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, addLog]);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 2) {
+    if (videoRef.current && videoRef.current.readyState >= 4) {
       const startTimeMs = performance.now();
       
       try {

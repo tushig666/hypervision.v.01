@@ -14,8 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using GitHub Raw via JSDelivr for high availability and proper CORS headers
-const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@main/models';
+// Using a high-availability CDN mirror for the pmndrs market assets
+const BASE_URL = 'https://market-assets.fra1.cdn.digitaloceanspaces.com/market-assets/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
