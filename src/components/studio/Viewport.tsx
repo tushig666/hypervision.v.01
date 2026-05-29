@@ -82,7 +82,7 @@ export function Viewport({
           }),
           ObjectDetector.createFromOptions(vision, {
             baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
+              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.tflite",
               delegate: "GPU"
             },
             runningMode: "VIDEO",
