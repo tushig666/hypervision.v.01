@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
-import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject, SpatialSurface } from '@/engine/types';
+import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
@@ -57,6 +57,28 @@ export function Viewport({
   
   const requestRef = useRef<number>();
 
+  // AGGRESSIVE CONSOLE SUPPRESSION
+  // Prevents Next.js Dev Overlay from crashing on informational TFLite logs
+  useEffect(() => {
+    const noop = () => {};
+    const originalLog = console.log;
+    const originalInfo = console.info;
+    const originalDebug = console.debug;
+    const originalWarn = console.warn;
+
+    console.log = noop;
+    console.info = noop;
+    console.debug = noop;
+    console.warn = noop;
+
+    return () => {
+      console.log = originalLog;
+      console.info = originalInfo;
+      console.debug = originalDebug;
+      console.warn = originalWarn;
+    };
+  }, []);
+
   useEffect(() => {
     const initVisionTasks = async () => {
       try {
@@ -64,6 +86,7 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
+        // DECOUPLED INITIALIZATION
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -94,7 +117,7 @@ export function Viewport({
 
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.tflite",
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
             delegate: "GPU"
           },
           runningMode: "VIDEO",
@@ -271,6 +294,7 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
       const startTimeMs = performance.now();
       
+      // DEEP SUPPRESSION WRAPPER
       const noop = () => {};
       const original = {
         log: console.log,
@@ -297,8 +321,9 @@ export function Viewport({
         
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {
-        // Silently consume vision errors
+        // Silently consume vision loop noise
       } finally {
+        // Restore standard log functions
         Object.assign(console, original);
       }
       
@@ -432,20 +457,25 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-8 lg:pt-16 bg-[#0F0F11] z-40 p-8 text-center">
-            <div className="w-12 h-12 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-4">
-              <Camera className="w-5 h-5 text-primary" />
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }} 
+            className="absolute inset-0 flex flex-col items-center justify-start pt-2 lg:pt-4 bg-[#0F0F11] z-40 p-6 text-center"
+          >
+            <div className="w-10 h-10 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-2">
+              <Camera className="w-4 h-4 text-primary" />
             </div>
-            <h2 className="text-xl font-headline font-bold mb-2 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-6 text-[10px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
-            {error && <div className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-6 text-red-400 text-[10px] font-bold uppercase tracking-widest">{error}</div>}
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Button onClick={() => onMediaSelect('camera')} className="h-10 px-6 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[10px] rounded-lg shadow-xl transition-all">
-                <Camera className="mr-2 w-3.5 h-3.5" />
+            <h2 className="text-lg font-headline font-bold mb-1 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-3 text-[9px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
+            {error && <div className="px-4 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full mb-4 text-red-400 text-[9px] font-bold uppercase tracking-widest">{error}</div>}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button onClick={() => onMediaSelect('camera')} className="h-9 px-5 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[9px] rounded-lg shadow-xl transition-all">
+                <Camera className="mr-2 w-3 h-3" />
                 START CAMERA
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-10 px-6 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[10px] rounded-lg">
-                <Upload className="mr-2 w-3.5 h-3.5" />
+              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-9 px-5 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[9px] rounded-lg">
+                <Upload className="mr-2 w-3 h-3" />
                 IMPORT VIDEO
               </Button>
               <input type="file" ref={fileInputRef} onChange={(e) => {
