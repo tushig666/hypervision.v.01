@@ -4,56 +4,39 @@
 
 @layer base {
   :root {
-    --background: 230 25% 4%;
-    --foreground: 210 20% 98%;
-    --card: 230 25% 7%;
-    --card-foreground: 210 20% 98%;
-    --popover: 230 25% 5%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 210 20% 98%;
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 221 100% 64%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 199 89% 48%;
     --secondary-foreground: 230 25% 4%;
-    --muted: 230 25% 12%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 199 89% 48%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 230 25% 15%;
-    --input: 230 25% 15%;
-    --ring: 217 91% 60%;
-    --radius: 0.5rem;
-  }
-}
-
-@layer utilities {
-  .glass-panel {
-    @apply bg-black/40 backdrop-blur-xl border border-white/5 shadow-2xl;
-  }
-  .neon-glow {
-    box-shadow: 0 0 20px -5px rgba(71, 122, 255, 0.5);
-  }
-  .neon-text {
-    text-shadow: 0 0 10px rgba(71, 122, 255, 0.3);
-  }
-  .workstation-grid {
-    background-image: radial-gradient(circle at 2px 2px, rgba(255, 255, 255, 0.03) 1px, transparent 0);
-    background-size: 24px 24px;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+    --radius: 0.75rem;
   }
 }
 
 body {
-  @apply bg-background text-foreground font-body selection:bg-primary selection:text-white antialiased overflow-hidden;
+  @apply bg-[#0A0A0B] text-[#E1E1E3] antialiased overflow-hidden selection:bg-primary/30;
 }
 
-canvas {
-  touch-action: none;
+.glass-panel {
+  @apply bg-[#0F0F11]/60 backdrop-blur-3xl border border-white/[0.08] shadow-2xl;
 }
 
 ::-webkit-scrollbar {
   width: 4px;
-  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
@@ -61,5 +44,5 @@ canvas {
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-white/10 rounded-full hover:bg-white/20 transition-colors;
+  @apply bg-white/5 rounded-full hover:bg-white/10 transition-colors;
 }

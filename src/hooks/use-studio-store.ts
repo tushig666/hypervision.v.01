@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
-import { StudioState, VFXEffect } from '@/engine/types';
+import { useState, useCallback, useMemo } from 'react';
+import { StudioState, VFXEffect, MediaSource } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -16,11 +16,14 @@ export function useStudioStore() {
   
   const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects'>>({
     isRecording: false,
-    isModelLoading: true,
-    fps: 0,
-    latency: 0,
-    trackingConfidence: 0,
-    engineStatus: 'booting',
+    isLoading: false,
+    mediaSource: null,
+    videoUrl: null,
+    performance: {
+      fps: 0,
+      latency: 0,
+      tracking: 0,
+    }
   });
 
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
@@ -28,88 +31,69 @@ export function useStudioStore() {
   const projectRef = useMemo(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid, 'projects', currentProjectId);
-  }, [db, user, currentProjectId]);
+  }, [db, user]);
 
   const { data: projectData } = useDoc(projectRef);
-
   const activeEffects = useMemo(() => projectData?.effects || [], [projectData]);
 
   const addLog = useCallback((message: string, type: 'info' | 'warn' | 'error' | 'ai' = 'info') => {
-    setLogs((prev) => [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...prev].slice(0, 100));
+    setLogs((prev) => [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...prev].slice(0, 50));
   }, []);
 
   const saveToFirestore = useCallback((effects: VFXEffect[]) => {
     if (!projectRef || !user) return;
-
     const data = {
       effects,
       updatedAt: serverTimestamp(),
       userId: user.uid,
-      title: "My NovaLens Composition"
     };
-
     setDoc(projectRef, data, { merge: true })
-      .catch(async () => {
-        const permissionError = new FirestorePermissionError({
+      .catch(() => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({
           path: projectRef.path,
           operation: 'write',
           requestResourceData: data,
-        });
-        errorEmitter.emit('permission-error', permissionError);
+        }));
       });
   }, [user, projectRef]);
 
   const addEffect = useCallback((effect: VFXEffect) => {
     const updatedEffects = [...activeEffects, effect];
     saveToFirestore(updatedEffects);
-    addLog(`Neural core injected: ${effect.name}`, 'ai');
-    toast({
-      title: "VFX Injected",
-      description: `${effect.name} is now live in the scene.`,
-    });
+    addLog(`Effect added: ${effect.name}`, 'ai');
+    toast({ title: "Effect Added", description: `${effect.name} is now live.` });
   }, [activeEffects, addLog, saveToFirestore]);
 
   const removeEffect = useCallback((id: string) => {
-    const effectToRemove = activeEffects.find((e: VFXEffect) => e.id === id);
     const updatedEffects = activeEffects.filter((e: VFXEffect) => e.id !== id);
     saveToFirestore(updatedEffects);
-    if (effectToRemove) addLog(`Terminated sequence: ${effectToRemove.name}`, 'info');
-  }, [activeEffects, saveToFirestore, addLog]);
+  }, [activeEffects, saveToFirestore]);
 
-  const toggleEffectVisibility = useCallback((id: string) => {
+  const updateEffectParams = useCallback((id: string, params: Partial<VFXEffect['params']>) => {
     const updatedEffects = activeEffects.map((e: VFXEffect) => 
-      e.id === id ? { ...e, active: !e.active } : e
+      e.id === id ? { ...e, params: { ...e.params, ...params } } : e
     );
     saveToFirestore(updatedEffects);
   }, [activeEffects, saveToFirestore]);
 
-  const updateTelemetry = useCallback((fps: number, latency: number, confidence: number) => {
-    setEngineState((prev) => ({ ...prev, fps, latency, trackingConfidence: confidence }));
-  }, []);
-
-  const setIsRecording = useCallback((isRecording: boolean) => {
-    setEngineState((prev) => ({ ...prev, isRecording }));
-    addLog(isRecording ? "Capture pipeline started" : "Capture pipeline suspended", isRecording ? 'warn' : 'info');
+  const setMediaSource = useCallback((source: MediaSource, url: string | null = null) => {
+    setEngineState(prev => ({ ...prev, mediaSource: source, videoUrl: url }));
+    addLog(source === 'camera' ? "Camera feed active" : "Video file active", 'info');
   }, [addLog]);
 
-  const setModelLoading = useCallback((loading: boolean) => {
-    setEngineState((prev) => ({ 
-      ...prev, 
-      isModelLoading: loading, 
-      engineStatus: loading ? 'booting' : 'ready' 
-    }));
+  const updatePerformance = useCallback((fps: number, latency: number, tracking: number) => {
+    setEngineState(prev => ({ ...prev, performance: { fps, latency, tracking } }));
   }, []);
 
   return {
     state: { ...engineState, activeEffects },
     logs,
-    user,
     addEffect,
     removeEffect,
-    toggleEffectVisibility,
-    setIsRecording,
-    updateTelemetry,
-    setModelLoading,
+    updateEffectParams,
+    setMediaSource,
+    updatePerformance,
     addLog,
+    setIsRecording: (rec: boolean) => setEngineState(p => ({ ...p, isRecording: rec })),
   };
 }

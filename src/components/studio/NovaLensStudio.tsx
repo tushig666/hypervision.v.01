@@ -1,184 +1,137 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Viewport } from './Viewport';
 import { Sidebar } from './Sidebar';
-import { Console } from './Console';
 import { PromptBar } from './PromptBar';
 import { useStudioStore } from '@/hooks/use-studio-store';
-import { BrainCircuit, Video, Share2, Download, Zap, Settings, LayoutGrid, Maximize2, ShieldCheck } from 'lucide-react';
+import { 
+  Sparkles, 
+  Video, 
+  Camera, 
+  Upload, 
+  Settings, 
+  LayoutDashboard, 
+  Play, 
+  Square,
+  Activity
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 export default function NovaLensStudio() {
-  const { state, logs, addEffect, removeEffect, toggleEffectVisibility, updateTelemetry, setModelLoading, addLog, setIsRecording } = useStudioStore();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setModelLoading(false);
-      addLog("Spatial tracking models stabilized", "info");
-      addLog("Neural mesh initialized @ 120Hz", "info");
-    }, 3000);
-
-    const telemetryInterval = setInterval(() => {
-      const fps = 59 + Math.floor(Math.random() * 3);
-      const latency = 8 + Math.floor(Math.random() * 4);
-      const confidence = 0.98 + Math.random() * 0.01;
-      updateTelemetry(fps, latency, confidence);
-    }, 1500);
-
-    return () => {
-      clearTimeout(timer);
-      clearInterval(telemetryInterval);
-    };
-  }, [addLog, setModelLoading, updateTelemetry]);
+  const { state, addEffect, removeEffect, updateEffectParams, setMediaSource, setIsRecording } = useStudioStore();
+  const [showInspector, setShowInspector] = useState(true);
 
   return (
     <TooltipProvider>
-      <div className="flex flex-col h-screen w-screen bg-[#020205] text-white overflow-hidden workstation-grid">
+      <div className="flex flex-col h-screen w-screen bg-[#0A0A0B] text-[#E1E1E3] overflow-hidden font-body">
         
-        {/* TOP TOOLBAR */}
-        <header className="h-14 flex items-center justify-between px-6 glass-panel border-b border-white/5 z-50">
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/40 neon-glow">
-                <BrainCircuit className="w-5 h-5 text-primary" />
+        {/* CLEAN TOP BAR */}
+        <header className="h-16 flex items-center justify-between px-8 border-b border-white/[0.05] bg-[#0F0F11]/50 backdrop-blur-xl z-50">
+          <div className="flex items-center gap-8">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+                <Sparkles className="w-5 h-5 text-white" />
               </div>
-              <div>
-                <h1 className="text-sm font-headline font-bold tracking-widest text-white/90">NOVALENS<span className="text-secondary ml-1">CORE</span></h1>
-                <div className="flex items-center gap-1.5 opacity-40">
-                  <div className="w-1 h-1 rounded-full bg-green-400" />
-                  <span className="text-[9px] font-code uppercase">Production_v1.4</span>
-                </div>
-              </div>
+              <span className="font-headline font-bold text-sm tracking-widest uppercase">NovaLens AI</span>
             </div>
 
-            <nav className="hidden md:flex items-center gap-1 bg-white/5 rounded-md p-0.5 border border-white/5">
-              <Button variant="ghost" size="sm" className="h-7 text-[10px] uppercase tracking-widest font-bold px-3 hover:bg-white/10">Project</Button>
-              <Button variant="ghost" size="sm" className="h-7 text-[10px] uppercase tracking-widest font-bold px-3 hover:bg-white/10">Neural</Button>
-              <Button variant="ghost" size="sm" className="h-7 text-[10px] uppercase tracking-widest font-bold px-3 hover:bg-white/10">Render</Button>
+            <nav className="flex items-center gap-1 bg-white/5 rounded-full p-1 border border-white/[0.05]">
+              <Button variant="ghost" size="sm" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 hover:bg-white/10">Studio</Button>
+              <Button variant="ghost" size="sm" className="h-7 text-[10px] font-bold uppercase tracking-widest px-4 opacity-40 hover:opacity-100">Library</Button>
             </nav>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="hidden lg:flex items-center gap-6 px-4 py-1.5 bg-white/5 rounded-full border border-white/5">
-              <div className="flex flex-col items-center">
-                <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Sync</span>
-                <span className="text-[10px] font-code text-green-400 font-bold">{(state.trackingConfidence * 100).toFixed(1)}%</span>
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-6 px-4 py-1.5 bg-white/5 rounded-full border border-white/5 text-[10px] font-medium uppercase tracking-tighter">
+              <div className="flex items-center gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                <span className="opacity-40">System</span>
+                <span>Ready</span>
               </div>
-              <div className="w-px h-6 bg-white/10" />
-              <div className="flex flex-col items-center">
-                <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Engine</span>
-                <span className="text-[10px] font-code text-primary font-bold">{state.fps} FPS</span>
+              <div className="w-px h-4 bg-white/10" />
+              <div className="flex items-center gap-2">
+                <span className="opacity-40">Engine</span>
+                <span>{state.performance.fps} FPS</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="w-8 h-8 text-white/40 hover:text-white hover:bg-white/10">
-                    <Settings className="w-4 h-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Engine Settings</TooltipContent>
-              </Tooltip>
+            <div className="flex items-center gap-3">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => setShowInspector(!showInspector)}
+                className={`w-9 h-9 border border-white/5 ${showInspector ? 'bg-white/10 text-primary' : 'text-white/40'}`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+              </Button>
               
               <Button 
                 onClick={() => setIsRecording(!state.isRecording)}
-                className={`h-8 font-headline font-bold tracking-widest transition-all px-4 ${state.isRecording ? 'bg-red-500 hover:bg-red-600 animate-pulse' : 'bg-primary hover:bg-primary/90'}`}
+                className={`h-9 font-bold tracking-widest px-6 transition-all rounded-full ${state.isRecording ? 'bg-red-500 hover:bg-red-600' : 'bg-primary hover:bg-primary/90'}`}
               >
-                <Video className="w-3.5 h-3.5 mr-2" />
-                {state.isRecording ? 'STOP CAPTURE' : 'REC ENGINE'}
+                {state.isRecording ? <Square className="w-3.5 h-3.5 mr-2 fill-current" /> : <Play className="w-3.5 h-3.5 mr-2 fill-current" />}
+                {state.isRecording ? 'STOP' : 'RECORD'}
               </Button>
             </div>
           </div>
         </header>
 
-        {/* MAIN WORKSPACE */}
-        <main className="flex-1 flex min-h-0 relative">
+        {/* MAIN STUDIO AREA */}
+        <main className="flex-1 flex relative overflow-hidden">
           
-          {/* LEFT SIDEBAR: ASSETS & STACK */}
+          {/* CENTER VIEWPORT */}
+          <section className="flex-1 flex flex-col min-w-0 bg-black relative">
+            <div className="flex-1 p-6">
+              <Viewport 
+                mediaSource={state.mediaSource}
+                videoUrl={state.videoUrl}
+                activeEffects={state.activeEffects}
+                onMediaSelect={setMediaSource}
+              />
+            </div>
+
+            {/* FLOATING PROMPT BAR */}
+            <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-full max-w-2xl px-6">
+              <PromptBar 
+                onEffectGenerated={addEffect} 
+              />
+            </div>
+          </section>
+
+          {/* RIGHT INSPECTOR PANEL */}
           <AnimatePresence>
-            {isSidebarOpen && (
+            {showInspector && (
               <motion.aside 
-                initial={{ x: -320, opacity: 0 }}
+                initial={{ x: 400, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -320, opacity: 0 }}
-                className="w-80 glass-panel border-r border-white/5 flex flex-col z-40"
+                exit={{ x: 400, opacity: 0 }}
+                className="w-80 border-l border-white/[0.05] bg-[#0F0F11]/80 backdrop-blur-2xl flex flex-col"
               >
                 <Sidebar 
                   activeEffects={state.activeEffects} 
                   onRemove={removeEffect} 
-                  onToggleVisibility={toggleEffectVisibility}
+                  onUpdateParams={updateEffectParams}
                 />
               </motion.aside>
             )}
           </AnimatePresence>
-
-          {/* VIEWPORT AREA */}
-          <section className="flex-1 flex flex-col min-w-0 bg-black relative">
-            <div className="flex-1 min-h-0 p-4">
-              <Viewport 
-                fps={state.fps} 
-                latency={state.latency} 
-                confidence={state.trackingConfidence} 
-                isModelLoading={state.isModelLoading}
-              />
-            </div>
-            
-            {/* BOTTOM CONSOLE PANEL */}
-            <div className="h-64 px-4 pb-4 flex gap-4">
-              <div className="flex-1">
-                <Console logs={logs} />
-              </div>
-              <div className="w-80 glass-panel rounded-xl flex flex-col items-center justify-center p-6 text-center group border border-white/5">
-                <div className="relative mb-6">
-                  <div className="absolute inset-0 bg-secondary blur-2xl opacity-20 group-hover:opacity-40 transition-opacity" />
-                  <div className="relative w-16 h-16 rounded-2xl bg-secondary/10 border border-secondary/30 flex items-center justify-center">
-                    <Download className="w-8 h-8 text-secondary" />
-                  </div>
-                </div>
-                <h3 className="text-xs uppercase tracking-[0.2em] font-headline font-bold mb-2">Export Protocol</h3>
-                <p className="text-[10px] text-white/40 leading-relaxed max-w-[180px] mb-6">Compress composition into neural-optimized cinematic metadata.</p>
-                <Button variant="secondary" className="w-full h-10 font-headline font-bold tracking-widest text-[10px]">
-                  INITIATE RENDER
-                </Button>
-              </div>
-            </div>
-          </section>
-
-          {/* VIEWPORT CONTROLS OVERLAY */}
-          <div className="absolute top-6 left-6 flex items-center gap-2 pointer-events-none z-30">
-            <Button 
-              size="icon" 
-              variant="ghost" 
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="w-8 h-8 pointer-events-auto bg-black/40 backdrop-blur-md border border-white/10 hover:bg-primary/20"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </Button>
-          </div>
         </main>
 
-        {/* PROMPT FOOTER */}
-        <footer className="h-24 glass-panel border-t border-white/5 flex items-center justify-center px-8 z-50">
-          <div className="w-full max-w-4xl relative">
-            <PromptBar 
-              onEffectGenerated={addEffect} 
-              onLoading={(loading) => loading && addLog("Parsing cinematic intent...", "ai")}
-            />
-            <div className="absolute -bottom-6 left-0 right-0 flex justify-center items-center gap-4 opacity-30 text-[9px] font-code uppercase tracking-widest">
-              <span className="flex items-center gap-1.5"><ShieldCheck className="w-3 h-3" /> Secure Pipeline</span>
-              <div className="w-1 h-1 rounded-full bg-white/20" />
-              <span className="flex items-center gap-1.5"><Zap className="w-3 h-3" /> Low Latency Mode</span>
-            </div>
+        {/* GLOBAL STATUS FOOTER */}
+        <footer className="h-10 px-8 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[10px] text-white/30 font-medium uppercase tracking-widest">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5"><Activity className="w-3 h-3" /> Tracking Active</span>
+            <div className="w-1 h-1 rounded-full bg-white/10" />
+            <span>Project: Default Studio</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-white/10 hover:text-white/40 cursor-pointer transition-colors">Documentation</span>
+            <span className="text-white/10 hover:text-white/40 cursor-pointer transition-colors">Support</span>
           </div>
         </footer>
-
-        {/* Global FX Overlay */}
-        <div className="fixed inset-0 pointer-events-none z-[100] border-[16px] border-primary/5 rounded-none mix-blend-screen" />
       </div>
     </TooltipProvider>
   );
