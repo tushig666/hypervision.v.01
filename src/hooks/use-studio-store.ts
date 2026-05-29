@@ -15,7 +15,7 @@ export function useStudioStore() {
   const { user } = useUser();
   const currentProjectId = "default-project";
   
-  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections'>>({
+  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections' | 'depthMap'>>({
     isRecording: false,
     isLoading: false,
     debugMode: false,
@@ -30,6 +30,7 @@ export function useStudioStore() {
 
   const [anchors, setAnchors] = useState<Record<string, TrackingAnchor>>({});
   const [detections, setDetections] = useState<DetectedObject[]>([]);
+  const [depthMap, setDepthMap] = useState<Float32Array | null>(null);
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
 
   const projectRef = useMemo(() => {
@@ -85,6 +86,7 @@ export function useStudioStore() {
     if (source === null) {
       setAnchors({});
       setDetections([]);
+      setDepthMap(null);
     }
   }, []);
 
@@ -93,7 +95,7 @@ export function useStudioStore() {
   }, []);
 
   return {
-    state: { ...engineState, activeEffects, anchors, detections },
+    state: { ...engineState, activeEffects, anchors, detections, depthMap },
     logs,
     addEffect,
     removeEffect,
@@ -101,6 +103,7 @@ export function useStudioStore() {
     setMediaSource,
     setAnchors,
     setDetections,
+    setDepthMap,
     updatePerformance,
     addLog,
     setDebugMode: (debug: boolean) => setEngineState(p => ({ ...p, debugMode: debug })),

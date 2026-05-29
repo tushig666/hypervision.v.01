@@ -65,6 +65,7 @@ export interface StudioState {
   videoUrl: string | null;
   anchors: Record<string, TrackingAnchor>;
   detections: DetectedObject[];
+  depthMap: Float32Array | null;
   performance: {
     fps: number;
     latency: number;

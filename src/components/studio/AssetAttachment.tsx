@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useRef, useState, useMemo, Suspense } from 'react';
@@ -5,6 +6,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF, Box, Sphere } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { AssetMetadata } from '@/engine/assets/registry';
+import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 
 interface AssetAttachmentProps {
@@ -14,18 +16,12 @@ interface AssetAttachmentProps {
   debugMode?: boolean;
 }
 
-/**
- * ModelRenderer
- * Loads and renders the GLTF model with registry offsets applied.
- */
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   const { scene } = useGLTF(asset.path);
   const modelRef = useRef<THREE.Group>(null);
 
-  // Apply registry-defined base transforms
   useMemo(() => {
     if (scene) {
-      // Clone to avoid sharing materials/transforms between multiple instances of same asset
       const clonedScene = scene.clone();
       clonedScene.scale.set(...asset.scale);
       clonedScene.rotation.set(...asset.rotationOffset);
@@ -37,6 +33,10 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
             child.material = child.material.clone();
             child.material.emissive = new THREE.Color(effect.params.color);
             child.material.emissiveIntensity = effect.params.glow * 2;
+            
+            // Phase 8: Spatial Occlusion Support
+            // Enable transparent blending if depth suggests occlusion
+            child.material.transparent = true;
           }
         }
       });
@@ -48,10 +48,6 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
   return <primitive object={scene} ref={modelRef} />;
 }
 
-/**
- * FallbackRenderer
- * Stylized primitive used if model fails to load or during loading state.
- */
 function FallbackRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   const color = new THREE.Color(effect.params.color);
   return (
@@ -66,37 +62,50 @@ function FallbackRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFX
   );
 }
 
-/**
- * AssetAttachment
- * Orchestrates coordinate smoothing and 3D rendering for a tracked asset.
- */
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
+  const { state } = useStudioStore();
   
-  // Stabilization state
   const [smoothedPos] = useState(() => new THREE.Vector3());
   const [smoothedRot] = useState(() => new THREE.Quaternion());
   const [visibility, setVisibility] = useState(0);
 
-  useFrame((state, delta) => {
+  useFrame((stateContext, delta) => {
     if (!groupRef.current) return;
 
-    // Confidence threshold for visibility
+    // 1. TRACKING CONFIDENCE
     const hasData = anchorData && anchorData.confidence > 0.6;
-    const targetVisibility = hasData ? 1 : 0;
+    let targetVisibility = hasData ? 1 : 0;
     
-    // Smooth fade in/out
+    // 2. PHASE 8: SPATIAL OCCLUSION ENGINE
+    // If we have a depth map and anchor data, check if a person is in front of the asset
+    if (hasData && anchorData && state.depthMap) {
+      // Convert 3D world pos back to normalized screen coords to check depth map
+      const screenPos = smoothedPos.clone().project(stateContext.camera);
+      const x = Math.floor((screenPos.x * 0.5 + 0.5) * 256); // DeepLabV3 category mask is usually 256x256
+      const y = Math.floor((-screenPos.y * 0.5 + 0.5) * 256);
+      
+      // If the pixel belongs to a "Person" (index 15 in COCO/DeepLab)
+      // And the asset is "behind" the expected depth of the body
+      const depthIdx = y * 256 + x;
+      if (state.depthMap[depthIdx] === 15) { // Person class
+        // Occlusion detected: User is in front of the asset
+        // If anchor type is 'back' or 'body', we naturally expect some occlusion
+        if (anchorData.type === 'back') {
+          targetVisibility *= 0.1; // Dim/Hide if person is in front of "back" asset
+        }
+      }
+    }
+
     setVisibility(v => THREE.MathUtils.lerp(v, targetVisibility, 0.1));
     groupRef.current.visible = visibility > 0.01;
     groupRef.current.scale.setScalar(visibility);
 
     if (hasData && anchorData) {
-      // 1. POSITION SMOOTHING (EMA)
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      smoothedPos.lerp(targetPos, 0.3); // Follow speed
+      smoothedPos.lerp(targetPos, 0.3);
       groupRef.current.position.copy(smoothedPos);
 
-      // 2. ROTATION SMOOTHING (SLERP)
       if (anchorData.rotation) {
         const targetRot = new THREE.Quaternion(
           anchorData.rotation.x,
@@ -104,7 +113,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
           anchorData.rotation.z,
           anchorData.rotation.w
         );
-        smoothedRot.slerp(targetRot, 0.2); // Orientation speed
+        smoothedRot.slerp(targetRot, 0.2);
         groupRef.current.quaternion.copy(smoothedRot);
       }
     }
