@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
@@ -394,20 +393,20 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center pt-24 lg:pt-32 bg-[#0F0F11] z-40 p-12 text-center">
-            <div className="w-20 h-20 rounded-3xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-8">
-              <Camera className="w-8 h-8 text-primary" />
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-10 lg:pt-16 bg-[#0F0F11] z-40 p-8 text-center">
+            <div className="w-16 h-16 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-6">
+              <Camera className="w-6 h-6 text-primary" />
             </div>
-            <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-12 text-sm">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
-            {error && <div className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-10 text-red-400 text-[10px] font-bold uppercase tracking-widest">{error}</div>}
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Button onClick={() => onMediaSelect('camera')} className="h-14 px-10 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-2xl shadow-xl transition-all">
-                <Camera className="mr-3 w-5 h-5" />
+            <h2 className="text-2xl font-headline font-bold mb-3 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-8 text-xs">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
+            {error && <div className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-6 text-red-400 text-[10px] font-bold uppercase tracking-widest">{error}</div>}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button onClick={() => onMediaSelect('camera')} className="h-12 px-8 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-xl shadow-xl transition-all">
+                <Camera className="mr-3 w-4 h-4" />
                 START CAMERA
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-14 px-10 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-2xl">
-                <Upload className="mr-3 w-5 h-5" />
+              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-12 px-8 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-xl">
+                <Upload className="mr-3 w-4 h-4" />
                 IMPORT VIDEO
               </Button>
               <input type="file" ref={fileInputRef} onChange={(e) => {
