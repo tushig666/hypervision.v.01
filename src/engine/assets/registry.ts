@@ -14,8 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using a high-availability CDN mirror for the pmndrs market assets
-const BASE_URL = 'https://market-assets.fra1.cdn.digitaloceanspaces.com/market-assets/models';
+// Canonical Supabase mirror for pmndrs market assets
+const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {

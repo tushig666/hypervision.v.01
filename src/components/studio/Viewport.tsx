@@ -26,7 +26,7 @@ import {
 import * as THREE from 'three';
 
 /**
- * MODULE-LEVEL CONSOLE INTERCEPTOR
+ * GLOBAL NEURAL TELEMETRY INTERCEPTOR
  * Hardened suppression to prevent NextJS development overlay from intercepting 
  * TFLite informational status messages as fatal errors.
  */
@@ -37,19 +37,18 @@ if (typeof window !== 'undefined') {
   const originalError = console.error;
   const originalDebug = console.debug;
 
-  const isNeuralNoise = (msg: any) => {
-    if (typeof msg !== 'string') return false;
-    const m = msg.toLowerCase();
-    return m.includes('xnnpack') || 
-           m.includes('tflite') || 
-           m.includes('info:') || 
-           m.includes('created tensorflow') ||
-           m.includes('delegate') ||
-           m.includes('inference');
+  const isNeuralNoise = (args: any[]) => {
+    const combined = args.map(arg => String(arg).toLowerCase()).join(' ');
+    return combined.includes('xnnpack') || 
+           combined.includes('tflite') || 
+           combined.includes('info:') || 
+           combined.includes('created tensorflow') ||
+           combined.includes('delegate') ||
+           combined.includes('inference');
   };
 
   const wrap = (original: Function) => (...args: any[]) => {
-    if (args[0] && isNeuralNoise(args[0])) return;
+    if (isNeuralNoise(args)) return;
     original.apply(console, args);
   };
 
@@ -173,7 +172,7 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    // THROTTLED DIAGNOSTIC LOGGING (DIRECT OBSERVATION)
+    // THROTTLED DIAGNOSTIC LOGGING
     if (timestamp - lastLogTime.current > 3000) {
       const handCount = handResults?.landmarks?.length || 0;
       const faceCount = faceResults?.faceLandmarks?.length || 0;
