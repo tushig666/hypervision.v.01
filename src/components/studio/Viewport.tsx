@@ -277,12 +277,17 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
       const startTimeMs = performance.now();
       
-      // DEFENIVE: Suppress potential noisy internal logs from MediaPipe
-      // which are sometimes treated as errors in specific environments.
+      // AGGRESSIVE DEFENIVE: Suppress all internal logs from MediaPipe/TFLite
+      // which are sometimes treated as errors in Next.js development overlay.
       const originalError = console.error;
       const originalInfo = console.info;
+      const originalLog = console.log;
+      const originalWarn = console.warn;
+      
       console.error = () => {};
       console.info = () => {};
+      console.log = () => {};
+      console.warn = () => {};
 
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -297,6 +302,8 @@ export function Viewport({
       } finally {
         console.error = originalError;
         console.info = originalInfo;
+        console.log = originalLog;
+        console.warn = originalWarn;
       }
       
       const latency = performance.now() - startTimeMs;
