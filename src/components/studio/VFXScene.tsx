@@ -7,6 +7,7 @@ import { AssetAttachment } from './AssetAttachment';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { resolveAsset } from '@/engine/assets/registry';
 import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
+import { Box } from '@react-three/drei';
 
 function RendererStats() {
   const { gl } = useThree();
@@ -27,11 +28,8 @@ function RendererStats() {
 
 /**
  * VFXScene Component.
- * Now reactively subscribes to specific state slices to ensure 
- * re-renders only occur when relevant data changes.
  */
 export function VFXScene() {
-  // Reactive selectors ensure this component only re-renders when these specific parts of state change
   const activeEffects = useStudioStore(state => state.activeEffects);
   const anchors = useStudioStore(state => state.anchors);
   const debugMode = useStudioStore(state => state.debugMode);
@@ -42,16 +40,32 @@ export function VFXScene() {
       <pointLight position={[10, 10, 10]} intensity={2} />
       
       <RendererStats />
+
+      {/* GLOBAL DIAGNOSTIC CUBE: Guaranteed to render if WebGL is working */}
+      {debugMode && (
+        <Box position={[0, 0, 0]} args={[0.1, 0.1, 0.1]}>
+          <meshBasicMaterial color="#FF0000" wireframe />
+        </Box>
+      )}
       
       {activeEffects.map((effect) => {
         const asset = resolveAsset(effect.name);
-        if (!asset) return null;
+        // Fallback metadata for assets not in registry
+        const fallbackAsset = {
+          id: effect.name,
+          type: effect.type,
+          path: '',
+          scale: [1, 1, 1],
+          positionOffset: [0, 0, 0],
+          rotationOffset: [0, 0, 0],
+          anchor: effect.anchor
+        };
 
         return (
           <AssetAttachment 
             key={effect.id}
             effect={effect}
-            asset={asset}
+            asset={(asset as any) || fallbackAsset}
             anchorData={anchors[effect.anchor]}
             debugMode={debugMode}
           />

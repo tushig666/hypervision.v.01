@@ -26,6 +26,11 @@ function ModelRenderer({ asset, effect, onLoadState }: {
   const { addLog } = useStudioStore();
 
   useEffect(() => {
+    if (!asset.path) {
+      onLoadState(false, true);
+      return;
+    }
+
     let active = true;
     onLoadState(true, false);
     
@@ -66,8 +71,6 @@ function ModelRenderer({ asset, effect, onLoadState }: {
           child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
           child.material.transparent = true;
           child.material.opacity = 1.0;
-          child.material.visible = true;
-          child.material.depthTest = true;
         }
       }
     });
@@ -82,12 +85,10 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   const groupRef = useRef<THREE.Group>(null);
   const smoothedPos = useRef(new THREE.Vector3());
   const smoothedRot = useRef(new THREE.Quaternion());
-  const auditCounter = useRef(0);
   
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const { addLog } = useStudioStore();
-  const { camera } = useThree();
 
   const handleLoadState = (loading: boolean, error: boolean) => {
     setIsLoading(loading);
@@ -97,7 +98,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame((state) => {
     if (!groupRef.current) return;
 
-    // 1. DYNAMIC TRACKING LOGIC
     const hasData = anchorData && anchorData.confidence > 0.4;
     const isVisible = hasData || debugMode;
     groupRef.current.visible = !!isVisible;
@@ -113,40 +113,15 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else if (debugMode) {
-      // Force position to center if no tracking but debug is on
       groupRef.current.position.set(0, 0, 0);
-    }
-
-    // 2. FORENSIC AUDIT (Every 120 frames)
-    auditCounter.current++;
-    if (auditCounter.current >= 120 && isVisible) {
-      auditCounter.current = 0;
-      
-      const worldPos = new THREE.Vector3();
-      groupRef.current.getWorldPosition(worldPos);
-      
-      const frustum = new THREE.Frustum();
-      frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(state.camera.projectionMatrix, state.camera.matrixWorldInverse));
-      const inFrustum = frustum.containsPoint(worldPos);
-
-      let triCount = 0;
-      let meshCount = 0;
-      groupRef.current.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          meshCount++;
-          triCount += child.geometry.index ? child.geometry.index.count / 3 : child.geometry.attributes.position.count / 3;
-        }
-      });
-
-      addLog(`[Audit] ${effect.name.toUpperCase()} | POS: ${worldPos.x.toFixed(2)},${worldPos.y.toFixed(2)},${worldPos.z.toFixed(2)} | FRUSTUM: ${inFrustum ? 'YES' : 'NO'} | MESHES: ${meshCount} | TRIS: ${Math.round(triCount)}`, 'ai');
     }
   });
 
   return (
     <group ref={groupRef}>
-      {hasError ? (
+      {hasError || !asset.path ? (
         <Box args={[0.2, 0.2, 0.2]}>
-          <meshBasicMaterial color="#FF0000" wireframe />
+          <meshBasicMaterial color={effect.params.color || "#FF0000"} wireframe />
         </Box>
       ) : (
         <ModelRenderer 
@@ -155,10 +130,9 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
           onLoadState={handleLoadState} 
         />
       )}
-      {/* Permanent debug box if tracking is lost but debug is on */}
-      {debugMode && !hasError && (
+      {isLoading && !hasError && (
         <Box args={[0.05, 0.05, 0.05]}>
-          <meshBasicMaterial color="#00FF00" wireframe />
+          <meshBasicMaterial color="#FFFFFF" wireframe />
         </Box>
       )}
     </group>
