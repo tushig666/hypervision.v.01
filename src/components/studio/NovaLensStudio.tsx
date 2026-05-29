@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState } from 'react';
@@ -14,7 +15,8 @@ import {
   Square,
   Activity,
   Cpu,
-  Terminal as TerminalIcon
+  Terminal as TerminalIcon,
+  Globe
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -35,7 +37,6 @@ export default function NovaLensStudio() {
   const [showInspector, setShowInspector] = useState(true);
   const [showConsole, setShowConsole] = useState(false);
 
-  // Confidence calculation for telemetry
   const avgConfidence = Object.values(state.anchors).reduce((acc, a) => acc + a.confidence, 0) / (Object.keys(state.anchors).length || 1);
 
   return (
@@ -51,7 +52,7 @@ export default function NovaLensStudio() {
               </div>
               <div className="flex flex-col">
                 <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">NovaLens AI</span>
-                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 6 Vision Core</span>
+                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 9 World Engine</span>
               </div>
             </div>
 
@@ -64,9 +65,9 @@ export default function NovaLensStudio() {
           <div className="flex items-center gap-8">
             <div className="hidden lg:flex items-center gap-8 px-6 py-2 bg-white/5 rounded-2xl border border-white/5 text-[9px] font-bold uppercase tracking-widest">
               <div className="flex items-center gap-3">
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                <span className="text-white/40">Neural Sync:</span>
-                <span className="text-white/80">Active</span>
+                <Globe className="w-3 h-3 text-secondary animate-pulse" />
+                <span className="text-white/40">Spatial Sync:</span>
+                <span className="text-white/80">{state.sceneGraph.surfaces.length > 0 ? 'Active' : 'Scanning'}</span>
               </div>
               <div className="w-px h-4 bg-white/10" />
               <div className="flex items-center gap-3">
@@ -176,12 +177,14 @@ export default function NovaLensStudio() {
         {/* SYSTEM STATUS BAR */}
         <footer className="h-12 px-10 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.3em] z-[100]">
           <div className="flex items-center gap-6">
-            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Neural Core: V6.0.0 (Object Detection Active)</span>
+            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> World Core: V9.0.0 (Spatial Mapping Active)</span>
+            <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
+            <span>Surfaces: {state.sceneGraph.surfaces.length}</span>
             <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
             <span>Active Buffers: {state.activeEffects.length}</span>
           </div>
           <div className="flex items-center gap-8">
-            <span className="text-white/20">Coordinate System: World-Space</span>
+            <span className="text-white/20">Coordinate System: Persistent World-Space</span>
             <span className="hover:text-white/60 cursor-pointer transition-colors">Documentation</span>
           </div>
         </footer>

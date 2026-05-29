@@ -38,11 +38,33 @@ export interface DetectedObject {
   };
 }
 
+export interface SpatialSurface {
+  id: string;
+  type: 'floor' | 'wall' | 'desk' | 'ceiling' | 'unknown';
+  confidence: number;
+  bounds: {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  };
+  center: { x: number; y: number; z: number };
+  normal: { x: number; y: number; z: number };
+  area: number;
+}
+
+export interface SceneGraph {
+  surfaces: SpatialSurface[];
+  anchors: Record<string, TrackingAnchor>;
+  objects: DetectedObject[];
+  lastUpdate: number;
+}
+
 export interface VFXEffect {
   id: string;
   name: string;
   type: EffectType;
-  anchor: string;
+  anchor: string; // e.g., 'hand', 'head', 'floor', 'desk'
   material: string[];
   animation: string[];
   active: boolean;
@@ -66,6 +88,7 @@ export interface StudioState {
   anchors: Record<string, TrackingAnchor>;
   detections: DetectedObject[];
   depthMap: Float32Array | null;
+  sceneGraph: SceneGraph;
   performance: {
     fps: number;
     latency: number;

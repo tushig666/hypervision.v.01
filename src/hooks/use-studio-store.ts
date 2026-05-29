@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useCallback, useMemo } from 'react';
-import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject } from '@/engine/types';
+import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject, SceneGraph, SpatialSurface } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -15,7 +15,7 @@ export function useStudioStore() {
   const { user } = useUser();
   const currentProjectId = "default-project";
   
-  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections' | 'depthMap'>>({
+  const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections' | 'depthMap' | 'sceneGraph'>>({
     isRecording: false,
     isLoading: false,
     debugMode: false,
@@ -31,6 +31,12 @@ export function useStudioStore() {
   const [anchors, setAnchors] = useState<Record<string, TrackingAnchor>>({});
   const [detections, setDetections] = useState<DetectedObject[]>([]);
   const [depthMap, setDepthMap] = useState<Float32Array | null>(null);
+  const [sceneGraph, setSceneGraph] = useState<SceneGraph>({
+    surfaces: [],
+    anchors: {},
+    objects: [],
+    lastUpdate: Date.now()
+  });
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
 
   const projectRef = useMemo(() => {
@@ -87,6 +93,7 @@ export function useStudioStore() {
       setAnchors({});
       setDetections([]);
       setDepthMap(null);
+      setSceneGraph({ surfaces: [], anchors: {}, objects: [], lastUpdate: Date.now() });
     }
   }, []);
 
@@ -94,8 +101,12 @@ export function useStudioStore() {
     setEngineState(prev => ({ ...prev, performance: { ...prev.performance, ...perf } }));
   }, []);
 
+  const updateSceneGraph = useCallback((update: Partial<SceneGraph>) => {
+    setSceneGraph(prev => ({ ...prev, ...update, lastUpdate: Date.now() }));
+  }, []);
+
   return {
-    state: { ...engineState, activeEffects, anchors, detections, depthMap },
+    state: { ...engineState, activeEffects, anchors, detections, depthMap, sceneGraph },
     logs,
     addEffect,
     removeEffect,
@@ -104,6 +115,7 @@ export function useStudioStore() {
     setAnchors,
     setDetections,
     setDepthMap,
+    updateSceneGraph,
     updatePerformance,
     addLog,
     setDebugMode: (debug: boolean) => setEngineState(p => ({ ...p, debugMode: debug })),
