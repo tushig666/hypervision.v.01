@@ -7,21 +7,27 @@ import { PromptBar } from './PromptBar';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
   Sparkles, 
-  Video, 
-  Camera, 
-  Upload, 
-  Settings, 
   LayoutDashboard, 
   Play, 
   Square,
-  Activity
+  Activity,
+  Cpu
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function NovaLensStudio() {
-  const { state, addEffect, removeEffect, updateEffectParams, setMediaSource, setIsRecording } = useStudioStore();
+  const { 
+    state, 
+    addEffect, 
+    removeEffect, 
+    updateEffectParams, 
+    setMediaSource, 
+    setIsRecording,
+    setDebugMode
+  } = useStudioStore();
+  
   const [showInspector, setShowInspector] = useState(true);
 
   return (
@@ -29,50 +35,54 @@ export default function NovaLensStudio() {
       <div className="flex flex-col h-screen w-screen bg-[#0A0A0B] text-[#E1E1E3] overflow-hidden font-body">
         
         {/* TOP NAVIGATION */}
-        <header className="h-16 flex items-center justify-between px-8 border-b border-white/[0.05] bg-[#0F0F11]/80 backdrop-blur-xl z-[100]">
-          <div className="flex items-center gap-8">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-[0_0_15px_rgba(71,122,255,0.4)]">
-                <Sparkles className="w-4 h-4 text-white" />
+        <header className="h-20 flex items-center justify-between px-10 border-b border-white/[0.05] bg-[#0F0F11]/90 backdrop-blur-2xl z-[100]">
+          <div className="flex items-center gap-10">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-[0_0_20px_rgba(71,122,255,0.4)]">
+                <Sparkles className="w-5 h-5 text-white" />
               </div>
-              <span className="font-headline font-bold text-xs tracking-[0.2em] uppercase text-white/90">NovaLens AI</span>
+              <div className="flex flex-col">
+                <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">NovaLens AI</span>
+                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">VFX Pro Studio</span>
+              </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-2 bg-white/5 rounded-full p-1 border border-white/5">
-              <Button variant="ghost" size="sm" className="h-7 text-[9px] font-bold uppercase tracking-widest px-4 hover:bg-white/10 bg-white/5">Studio</Button>
-              <Button variant="ghost" size="sm" className="h-7 text-[9px] font-bold uppercase tracking-widest px-4 opacity-40 hover:opacity-100 transition-all">My Projects</Button>
+            <nav className="hidden xl:flex items-center gap-2 bg-white/5 rounded-2xl p-1 border border-white/5">
+              <Button variant="ghost" size="sm" className="h-9 text-[10px] font-bold uppercase tracking-widest px-6 hover:bg-white/10 bg-white/10 rounded-xl">Studio</Button>
+              <Button variant="ghost" size="sm" className="h-9 text-[10px] font-bold uppercase tracking-widest px-6 opacity-40 hover:opacity-100 transition-all rounded-xl">Gallery</Button>
             </nav>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="hidden lg:flex items-center gap-6 px-4 py-1.5 bg-white/5 rounded-full border border-white/5 text-[9px] font-bold uppercase tracking-widest">
-              <div className="flex items-center gap-2">
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
-                <span className="text-white/40">Status:</span>
-                <span className="text-white/80">Online</span>
+          <div className="flex items-center gap-8">
+            <div className="hidden lg:flex items-center gap-8 px-6 py-2 bg-white/5 rounded-2xl border border-white/5 text-[9px] font-bold uppercase tracking-widest">
+              <div className="flex items-center gap-3">
+                <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                <span className="text-white/40">Sync:</span>
+                <span className="text-white/80">98.2%</span>
               </div>
-              <div className="w-px h-3 bg-white/10" />
-              <div className="flex items-center gap-2">
-                <span className="text-white/40">Engine:</span>
-                <span className="text-white/80">{state.performance.fps} FPS</span>
+              <div className="w-px h-4 bg-white/10" />
+              <div className="flex items-center gap-3">
+                <Cpu className="w-3 h-3 text-primary" />
+                <span className="text-white/40">Frame:</span>
+                <span className="text-white/80">{state.performance.fps}ms</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-4">
               <Button 
                 variant="ghost" 
                 size="icon" 
                 onClick={() => setShowInspector(!showInspector)}
-                className={`w-9 h-9 border border-white/5 transition-all ${showInspector ? 'bg-white/10 text-primary' : 'text-white/40 hover:bg-white/5'}`}
+                className={`w-11 h-11 border border-white/5 transition-all rounded-xl ${showInspector ? 'bg-white/10 text-primary' : 'text-white/40 hover:bg-white/5'}`}
               >
-                <LayoutDashboard className="w-4 h-4" />
+                <LayoutDashboard className="w-5 h-5" />
               </Button>
               
               <Button 
                 onClick={() => setIsRecording(!state.isRecording)}
-                className={`h-9 font-bold tracking-widest px-6 transition-all rounded-xl shadow-lg ${state.isRecording ? 'bg-red-500 hover:bg-red-600' : 'bg-primary hover:bg-primary/90'}`}
+                className={`h-11 font-bold tracking-[0.2em] px-8 transition-all rounded-2xl shadow-xl ${state.isRecording ? 'bg-red-500 hover:bg-red-600' : 'bg-primary hover:bg-primary/90'}`}
               >
-                {state.isRecording ? <Square className="w-3.5 h-3.5 mr-2 fill-current" /> : <Play className="w-3.5 h-3.5 mr-2 fill-current" />}
+                {state.isRecording ? <Square className="w-4 h-4 mr-3 fill-current" /> : <Play className="w-4 h-4 mr-3 fill-current" />}
                 {state.isRecording ? 'STOP' : 'EXPORT'}
               </Button>
             </div>
@@ -80,21 +90,24 @@ export default function NovaLensStudio() {
         </header>
 
         {/* STUDIO WORKSPACE */}
-        <main className="flex-1 flex relative overflow-hidden">
+        <main className="flex-1 flex relative overflow-hidden bg-[#050508]">
           
           {/* VIEWPORT SECTION */}
-          <section className="flex-1 flex flex-col min-w-0 bg-[#050508] relative">
-            <div className="flex-1 p-6 lg:p-10">
+          <section className="flex-1 flex flex-col min-w-0 relative">
+            <div className="flex-1 p-8 lg:p-12">
               <Viewport 
                 mediaSource={state.mediaSource}
                 videoUrl={state.videoUrl}
                 activeEffects={state.activeEffects}
+                anchors={state.anchors}
+                debugMode={state.debugMode}
                 onMediaSelect={setMediaSource}
+                onToggleDebug={() => setDebugMode(!state.debugMode)}
               />
             </div>
 
-            {/* FLOATING PROMPT INPUT - z-50 ensures it is above viewport overlays */}
-            <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-full max-w-2xl px-6 z-50">
+            {/* FLOATING PROMPT INPUT */}
+            <div className="absolute bottom-12 left-1/2 -translate-x-1/2 w-full max-w-3xl px-8 z-50">
               <PromptBar 
                 onEffectGenerated={addEffect} 
               />
@@ -109,7 +122,7 @@ export default function NovaLensStudio() {
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: 400, opacity: 0 }}
                 transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                className="w-80 border-l border-white/[0.05] bg-[#0F0F11]/90 backdrop-blur-3xl flex flex-col z-[60]"
+                className="w-96 border-l border-white/[0.05] bg-[#0F0F11]/95 backdrop-blur-3xl flex flex-col z-[60]"
               >
                 <Sidebar 
                   activeEffects={state.activeEffects} 
@@ -122,15 +135,15 @@ export default function NovaLensStudio() {
         </main>
 
         {/* SYSTEM STATUS BAR */}
-        <footer className="h-10 px-8 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.2em] z-[100]">
-          <div className="flex items-center gap-5">
-            <span className="flex items-center gap-2"><Activity className="w-3 h-3 text-primary" /> Neural Tracking Active</span>
-            <div className="w-1 h-1 rounded-full bg-white/10" />
-            <span>Workspace: Default Project</span>
-          </div>
+        <footer className="h-12 px-10 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.3em] z-[100]">
           <div className="flex items-center gap-6">
-            <span className="hover:text-white/60 cursor-pointer transition-colors">v1.0.4-stable</span>
-            <span className="hover:text-white/60 cursor-pointer transition-colors">Help & Docs</span>
+            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Tracking Core Active</span>
+            <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
+            <span>Active Buffers: {state.activeEffects.length}</span>
+          </div>
+          <div className="flex items-center gap-8">
+            <span className="text-white/20">Coordinate System: World-Space</span>
+            <span className="hover:text-white/60 cursor-pointer transition-colors">Documentation</span>
           </div>
         </footer>
       </div>

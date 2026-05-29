@@ -1,5 +1,13 @@
 export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'other';
 
+export interface TrackingAnchor {
+  x: number;
+  y: number;
+  z: number;
+  confidence: number;
+  lastUpdate: number;
+}
+
 export interface VFXEffect {
   id: string;
   name: string;
@@ -21,9 +29,11 @@ export type MediaSource = 'camera' | 'file' | null;
 export interface StudioState {
   isRecording: boolean;
   isLoading: boolean;
+  debugMode: boolean;
   activeEffects: VFXEffect[];
   mediaSource: MediaSource;
   videoUrl: string | null;
+  anchors: Record<string, TrackingAnchor>;
   performance: {
     fps: number;
     latency: number;

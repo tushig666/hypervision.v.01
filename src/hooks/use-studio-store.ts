@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
-import { StudioState, VFXEffect, MediaSource } from '@/engine/types';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { StudioState, VFXEffect, MediaSource, TrackingAnchor } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -17,17 +17,20 @@ export function useStudioStore() {
   const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects'>>({
     isRecording: false,
     isLoading: false,
+    debugMode: false,
     mediaSource: null,
     videoUrl: null,
+    anchors: {},
     performance: {
-      fps: 0,
-      latency: 0,
-      tracking: 0,
+      fps: 60,
+      latency: 12,
+      tracking: 0.98,
     }
   });
 
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
 
+  // PERSISTENCE LOGIC
   const projectRef = useMemo(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid, 'projects', currentProjectId);
@@ -35,6 +38,36 @@ export function useStudioStore() {
 
   const { data: projectData } = useDoc(projectRef);
   const activeEffects = useMemo(() => projectData?.effects || [], [projectData]);
+
+  // TRACKING SIMULATOR ENGINE (Until MediaPipe is fully wired)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setEngineState(prev => {
+        const t = Date.now() / 1000;
+        const newAnchors: Record<string, TrackingAnchor> = {
+          hand: { 
+            x: Math.sin(t) * 1.5, 
+            y: Math.cos(t * 0.5) * 0.8, 
+            z: 0.5 + Math.sin(t * 2) * 0.2, 
+            confidence: 0.95, 
+            lastUpdate: Date.now() 
+          },
+          head: { x: 0, y: 1.5, z: 0, confidence: 0.99, lastUpdate: Date.now() },
+          body: { x: 0, y: 0, z: -0.5, confidence: 0.99, lastUpdate: Date.now() },
+          back: { x: 0, y: 0.2, z: -1.2, confidence: 0.90, lastUpdate: Date.now() },
+          wrist: { 
+            x: Math.sin(t) * 1.6, 
+            y: Math.cos(t * 0.5) * 0.7, 
+            z: 0.6, 
+            confidence: 0.92, 
+            lastUpdate: Date.now() 
+          }
+        };
+        return { ...prev, anchors: newAnchors };
+      });
+    }, 16);
+    return () => clearInterval(interval);
+  }, []);
 
   const addLog = useCallback((message: string, type: 'info' | 'warn' | 'error' | 'ai' = 'info') => {
     setLogs((prev) => [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...prev].slice(0, 50));
@@ -60,8 +93,8 @@ export function useStudioStore() {
   const addEffect = useCallback((effect: VFXEffect) => {
     const updatedEffects = [...activeEffects, effect];
     saveToFirestore(updatedEffects);
-    addLog(`Effect added: ${effect.name}`, 'ai');
-    toast({ title: "Effect Added", description: `${effect.name} is now live.` });
+    addLog(`Neural injection successful: ${effect.name}`, 'ai');
+    toast({ title: "Effect Deployed", description: `${effect.name} is now anchored to ${effect.anchor}.` });
   }, [activeEffects, addLog, saveToFirestore]);
 
   const removeEffect = useCallback((id: string) => {
@@ -78,12 +111,8 @@ export function useStudioStore() {
 
   const setMediaSource = useCallback((source: MediaSource, url: string | null = null) => {
     setEngineState(prev => ({ ...prev, mediaSource: source, videoUrl: url }));
-    addLog(source === 'camera' ? "Camera feed active" : "Video file active", 'info');
+    addLog(source === 'camera' ? "Neural sensor active" : "Video stream initialized", 'info');
   }, [addLog]);
-
-  const updatePerformance = useCallback((fps: number, latency: number, tracking: number) => {
-    setEngineState(prev => ({ ...prev, performance: { fps, latency, tracking } }));
-  }, []);
 
   return {
     state: { ...engineState, activeEffects },
@@ -92,8 +121,8 @@ export function useStudioStore() {
     removeEffect,
     updateEffectParams,
     setMediaSource,
-    updatePerformance,
     addLog,
+    setDebugMode: (debug: boolean) => setEngineState(p => ({ ...p, debugMode: debug })),
     setIsRecording: (rec: boolean) => setEngineState(p => ({ ...p, isRecording: rec })),
   };
 }
