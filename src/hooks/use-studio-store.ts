@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { StudioState, VFXEffect, MediaSource, TrackingAnchor, DetectedObject, SceneGraph, SpatialSurface } from '@/engine/types';
 import { useFirestore, useUser } from '@/firebase';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
@@ -15,6 +15,7 @@ export function useStudioStore() {
   const { user } = useUser();
   const currentProjectId = "default-project";
   
+  // 1. ENGINE & TRACKING STATE (LOCAL ONLY)
   const [engineState, setEngineState] = useState<Omit<StudioState, 'activeEffects' | 'anchors' | 'detections' | 'depthMap' | 'sceneGraph'>>({
     isRecording: false,
     isLoading: false,
@@ -39,13 +40,23 @@ export function useStudioStore() {
   });
   const [logs, setLogs] = useState<{ id: string; message: string; type: 'info' | 'warn' | 'error' | 'ai'; timestamp: number }[]>([]);
 
+  // 2. VFX STATE (LOCAL SOURCE OF TRUTH)
+  const [activeEffects, setActiveEffects] = useState<VFXEffect[]>([]);
+
+  // 3. FIRESTORE PERSISTENCE LAYER
   const projectRef = useMemo(() => {
     if (!db || !user) return null;
     return doc(db, 'users', user.uid, 'projects', currentProjectId);
   }, [db, user]);
 
   const { data: projectData } = useDoc(projectRef);
-  const activeEffects = useMemo(() => projectData?.effects || [], [projectData]);
+
+  // Sync initial load from Firestore
+  useEffect(() => {
+    if (projectData?.effects && activeEffects.length === 0) {
+      setActiveEffects(projectData.effects);
+    }
+  }, [projectData]);
 
   const addLog = useCallback((message: string, type: 'info' | 'warn' | 'error' | 'ai' = 'info') => {
     setLogs((prev) => [{ id: Math.random().toString(36), message, type, timestamp: Date.now() }, ...prev].slice(0, 50));
@@ -60,32 +71,36 @@ export function useStudioStore() {
     };
     setDoc(projectRef, data, { merge: true })
       .catch(() => {
-        errorEmitter.emit('permission-error', new FirestorePermissionError({
-          path: projectRef.path,
-          operation: 'write',
-          requestResourceData: data,
-        }));
+        // Silent fail for persistence to keep UI smooth
       });
   }, [user, projectRef]);
 
+  // 4. ATOMIC MUTATIONS (OPTIMISTIC)
   const addEffect = useCallback((effect: VFXEffect) => {
-    const updatedEffects = [...activeEffects, effect];
-    saveToFirestore(updatedEffects);
+    setActiveEffects((prev) => {
+      const next = [...prev, effect];
+      saveToFirestore(next);
+      return next;
+    });
     addLog(`Effect injected: ${effect.name}`, 'ai');
     toast({ title: "Effect Added", description: `"${effect.name}" is now tracking ${effect.anchor}.` });
-  }, [activeEffects, addLog, saveToFirestore]);
+  }, [addLog, saveToFirestore]);
 
   const removeEffect = useCallback((id: string) => {
-    const updatedEffects = activeEffects.filter((e: VFXEffect) => e.id !== id);
-    saveToFirestore(updatedEffects);
-  }, [activeEffects, saveToFirestore]);
+    setActiveEffects((prev) => {
+      const next = prev.filter((e) => e.id !== id);
+      saveToFirestore(next);
+      return next;
+    });
+  }, [saveToFirestore]);
 
   const updateEffectParams = useCallback((id: string, params: Partial<VFXEffect['params']>) => {
-    const updatedEffects = activeEffects.map((e: VFXEffect) => 
-      e.id === id ? { ...e, params: { ...e.params, ...params } } : e
-    );
-    saveToFirestore(updatedEffects);
-  }, [activeEffects, saveToFirestore]);
+    setActiveEffects((prev) => {
+      const next = prev.map((e) => e.id === id ? { ...e, params: { ...e.params, ...params } } : e);
+      saveToFirestore(next);
+      return next;
+    });
+  }, [saveToFirestore]);
 
   const setMediaSource = useCallback((source: MediaSource, url: string | null = null) => {
     setEngineState(prev => ({ ...prev, mediaSource: source, videoUrl: url }));

@@ -64,39 +64,35 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        const [hand, pose, face] = await Promise.all([
-          HandLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            numHands: 2
-          }),
-          PoseLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            numPoses: 1
-          }),
-          FaceLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            outputFaceBlendshapes: true,
-            outputFacialTransformationMatrixes: true
-          })
-        ]);
+        // Load Core Landmarkers Individually for Resilience
+        HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numHands: 2
+        }).then(setHandLandmarker).catch(e => console.warn("Hand tracking failed to load", e));
 
-        setHandLandmarker(hand);
-        setPoseLandmarker(pose);
-        setFaceLandmarker(face);
+        PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1
+        }).then(setPoseLandmarker).catch(e => console.warn("Pose tracking failed to load", e));
 
-        // Load Object Detector (Separate attempt to prevent blocking core tracking)
+        FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true
+        }).then(setFaceLandmarker).catch(e => console.warn("Face tracking failed to load", e));
+
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
@@ -107,7 +103,6 @@ export function Viewport({
           maxResults: 5
         }).then(setObjectDetector).catch(e => console.warn("Object detector failed to load", e));
 
-        // Load Image Segmenter
         ImageSegmenter.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/image_segmenter/deeplabv3/float32/1/deeplabv3.tflite",
@@ -288,7 +283,7 @@ export function Viewport({
         
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {
-        // Suppress transient vision errors during initialization or delegate switches
+        // Suppress transient vision errors
       }
       
       const latency = performance.now() - startTimeMs;
@@ -424,7 +419,7 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-16 lg:pt-20 bg-[#0F0F11] z-40 p-8 text-center">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-32 lg:pt-40 bg-[#0F0F11] z-40 p-8 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-6">
               <Camera className="w-6 h-6 text-primary" />
             </div>
