@@ -1,3 +1,4 @@
+
 'use client';
 
 /**
@@ -38,7 +39,7 @@ import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
-import { MediaSource, VFXEffect, TrackingAnchor } from '@/engine/types';
+import { MediaSource, TrackingAnchor } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
@@ -65,6 +66,7 @@ export function Viewport({
   onToggleDebug
 }: ViewportProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { 
     setAnchors, 
@@ -145,6 +147,13 @@ export function Viewport({
     };
     initVisionTasks();
   }, []);
+
+  useEffect(() => {
+    if (containerRef.current) {
+      const style = window.getComputedStyle(containerRef.current);
+      addLog(`[ViewportAudit] CSS: display=${style.display}, visibility=${style.visibility}, opacity=${style.opacity}, zIndex=${style.zIndex}, size=${containerRef.current.clientWidth}x${containerRef.current.clientHeight}`, 'info');
+    }
+  }, [addLog]);
 
   const processResults = useCallback((
     handResults?: HandLandmarkerResult,
@@ -262,7 +271,7 @@ export function Viewport({
   };
 
   return (
-    <div className="relative w-full h-full bg-[#050508] rounded-3xl overflow-hidden border border-white/[0.05] shadow-2xl">
+    <div ref={containerRef} className="relative w-full h-full bg-[#050508] rounded-3xl overflow-hidden border border-white/[0.05] shadow-2xl">
       <div className="absolute inset-0 z-30 pointer-events-none">
         <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
           <Suspense fallback={null}>

@@ -34,7 +34,7 @@ function ModelRenderer({ asset, effect, onLoadState }: {
       asset.path,
       (gltf) => {
         if (active) {
-          addLog(`[Forensic] GLB_LOAD: SUCCESS | URL: ${asset.path}`, 'info');
+          addLog(`[Audit] ASSET_LOAD_SUCCESS: ${asset.id}`, 'info');
           setScene(gltf.scene);
           onLoadState(false, false);
         }
@@ -42,7 +42,7 @@ function ModelRenderer({ asset, effect, onLoadState }: {
       undefined,
       (err) => {
         if (active) {
-          addLog(`[Forensic] GLB_LOAD: FAILURE | URL: ${asset.path} | ERR: ${err}`, 'error');
+          addLog(`[Audit] ASSET_LOAD_ERROR: ${asset.id} | ${err}`, 'error');
           onLoadState(false, true);
         }
       }
@@ -63,10 +63,11 @@ function ModelRenderer({ asset, effect, onLoadState }: {
         if (child.material) {
           child.material = child.material.clone();
           child.material.emissive = new THREE.Color(effect.params.color);
-          child.material.emissiveIntensity = effect.params.glow * 2;
+          child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
           child.material.transparent = true;
-          child.material.visible = true;
           child.material.opacity = 1.0;
+          child.material.visible = true;
+          child.material.depthTest = true;
         }
       }
     });
@@ -86,7 +87,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const { addLog } = useStudioStore();
-  const { camera, gl } = useThree();
+  const { camera } = useThree();
 
   const handleLoadState = (loading: boolean, error: boolean) => {
     setIsLoading(loading);
@@ -112,74 +113,54 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else if (debugMode) {
+      // Force position to center if no tracking but debug is on
       groupRef.current.position.set(0, 0, 0);
     }
 
     // 2. FORENSIC AUDIT (Every 120 frames)
     auditCounter.current++;
-    if (auditCounter.current >= 120 && isVisible && groupRef.current) {
+    if (auditCounter.current >= 120 && isVisible) {
       auditCounter.current = 0;
       
       const worldPos = new THREE.Vector3();
-      const worldScale = new THREE.Vector3();
-      const worldRot = new THREE.Euler();
       groupRef.current.getWorldPosition(worldPos);
-      groupRef.current.getWorldScale(worldScale);
-      worldRot.setFromQuaternion(groupRef.current.quaternion);
-
-      const bbox = new THREE.Box3().setFromObject(groupRef.current);
-      const bsize = new THREE.Vector3();
-      bbox.getSize(bsize);
-      const bsphere = new THREE.Sphere();
-      bbox.getBoundingSphere(bsphere);
-
-      const camPos = state.camera.position;
-      const dist = worldPos.distanceTo(camPos);
       
       const frustum = new THREE.Frustum();
       frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(state.camera.projectionMatrix, state.camera.matrixWorldInverse));
       const inFrustum = frustum.containsPoint(worldPos);
 
       let triCount = 0;
+      let meshCount = 0;
       groupRef.current.traverse((child) => {
         if (child instanceof THREE.Mesh) {
+          meshCount++;
           triCount += child.geometry.index ? child.geometry.index.count / 3 : child.geometry.attributes.position.count / 3;
         }
       });
 
-      const auditData = [
-        `[Forensic] WORLD_POS: [${worldPos.x.toFixed(3)}, ${worldPos.y.toFixed(3)}, ${worldPos.z.toFixed(3)}]`,
-        `[Forensic] WORLD_SCALE: [${worldScale.x.toFixed(3)}, ${worldScale.y.toFixed(3)}, ${worldScale.z.toFixed(3)}]`,
-        `[Forensic] WORLD_ROT: [${worldRot.x.toFixed(3)}, ${worldRot.y.toFixed(3)}, ${worldRot.z.toFixed(3)}]`,
-        `[Forensic] BBOX_DIM: [${bsize.x.toFixed(3)}, ${bsize.y.toFixed(3)}, ${bsize.z.toFixed(3)}]`,
-        `[Forensic] BSPHERE_RAD: ${bsphere.radius.toFixed(3)}`,
-        `[Forensic] CAMERA_POS: [${camPos.x.toFixed(3)}, ${camPos.y.toFixed(3)}, ${camPos.z.toFixed(3)}]`,
-        `[Forensic] DIST_CAM_OBJ: ${dist.toFixed(3)}`,
-        `[Forensic] IN_FRUSTUM: ${inFrustum ? 'YES' : 'NO'}`,
-        `[Forensic] TRI_COUNT: ${Math.round(triCount)}`
-      ];
-
-      auditData.forEach(d => addLog(d, 'info'));
+      addLog(`[Audit] ${effect.name.toUpperCase()} | POS: ${worldPos.x.toFixed(2)},${worldPos.y.toFixed(2)},${worldPos.z.toFixed(2)} | FRUSTUM: ${inFrustum ? 'YES' : 'NO'} | MESHES: ${meshCount} | TRIS: ${Math.round(triCount)}`, 'ai');
     }
   });
 
-  const debugFallback = (
-    <Box args={[0.2, 0.2, 0.2]}>
-      <meshBasicMaterial color="#FF0000" wireframe />
-    </Box>
-  );
-
   return (
     <group ref={groupRef}>
-      {hasError ? debugFallback : (
+      {hasError ? (
+        <Box args={[0.2, 0.2, 0.2]}>
+          <meshBasicMaterial color="#FF0000" wireframe />
+        </Box>
+      ) : (
         <ModelRenderer 
           asset={asset} 
           effect={effect} 
           onLoadState={handleLoadState} 
         />
       )}
-      {isLoading && !hasError && debugFallback}
-      {debugMode && <primitive object={new THREE.AxesHelper(0.5)} />}
+      {/* Permanent debug box if tracking is lost but debug is on */}
+      {debugMode && !hasError && (
+        <Box args={[0.05, 0.05, 0.05]}>
+          <meshBasicMaterial color="#00FF00" wireframe />
+        </Box>
+      )}
     </group>
   );
 }
