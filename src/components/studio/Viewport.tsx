@@ -1,4 +1,3 @@
-
 'use client';
 
 /**
@@ -22,6 +21,7 @@ if (typeof window !== 'undefined') {
              msg.includes('403') ||
              msg.includes('404') ||
              msg.includes('gltf') ||
+             msg.includes('glb') ||
              msg.includes('failed to fetch') ||
              msg.includes('insufficient permissions');
     });
@@ -38,7 +38,7 @@ import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
-import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject, SpatialSurface } from '@/engine/types';
+import { MediaSource, VFXEffect, TrackingAnchor } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
@@ -54,7 +54,6 @@ import {
   ImageSegmenter,
   ImageSegmenterResult,
 } from '@mediapipe/tasks-vision';
-import * as THREE from 'three';
 
 export function Viewport({ 
   mediaSource, 
@@ -66,11 +65,9 @@ export function Viewport({
   onToggleDebug
 }: ViewportProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { 
     setAnchors, 
-    setDetections, 
     updateSceneGraph,
     updatePerformance, 
     addLog 
@@ -86,7 +83,6 @@ export function Viewport({
   const [imageSegmenter, setImageSegmenter] = useState<ImageSegmenter | null>(null);
   
   const requestRef = useRef<number>(null);
-  const lastLogTime = useRef<number>(0);
 
   useEffect(() => {
     const initVisionTasks = async () => {
@@ -310,21 +306,21 @@ export function Viewport({
             initial={{ opacity: 0 }} 
             animate={{ opacity: 1 }} 
             exit={{ opacity: 0 }} 
-            className="absolute inset-0 flex flex-col items-center justify-start pt-2 lg:pt-4 bg-[#0F0F11] z-40 p-6 text-center"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-[#0F0F11] z-40 p-12 text-center"
           >
-            <div className="w-6 h-6 rounded-lg bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
-              <Camera className="w-3 h-3 text-primary" />
+            <div className="w-20 h-20 rounded-3xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-8">
+              <Camera className="w-10 h-10 text-primary" />
             </div>
-            <h2 className="text-base font-headline font-bold mb-0.5 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-2 text-[8px] leading-relaxed">Enable camera for neural tracking.</p>
-            {error && <div className="px-3 py-1 bg-red-500/10 border border-red-500/20 rounded-full mb-2 text-red-400 text-[8px] font-bold uppercase tracking-widest">{error}</div>}
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Button onClick={() => onMediaSelect('camera')} className="h-8 px-4 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[8px] rounded-lg shadow-xl">
-                <Camera className="mr-2 w-3 h-3" />
+            <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-12 text-sm leading-relaxed">Enable your camera to begin the spatial mapping session and neural tracking.</p>
+            {error && <div className="px-6 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-8 text-red-400 text-[10px] font-bold uppercase tracking-widest">{error}</div>}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <Button onClick={() => onMediaSelect('camera')} className="h-14 px-10 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-2xl shadow-xl">
+                <Camera className="mr-3 w-5 h-5" />
                 START CAMERA
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-8 px-4 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[8px] rounded-lg">
-                <Upload className="mr-2 w-3 h-3" />
+              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-14 px-10 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-2xl">
+                <Upload className="mr-3 w-5 h-5" />
                 IMPORT VIDEO
               </Button>
               <input type="file" ref={fileInputRef} onChange={(e) => {

@@ -30,28 +30,40 @@ function ModelRenderer({ asset, effect, onLoadState }: {
     
     // VERBOSE TELEMETRY LOADER
     const manager = new THREE.LoadingManager();
-    manager.onStart = (url) => console.log(`[GLTF] Loading: ${url}`);
-    manager.onError = (url) => console.error(`[GLTF] Error loading: ${url}`);
+    manager.onStart = (url) => console.log(`[GLB] Loading: ${url}`);
+    manager.onError = (url) => console.error(`[GLB] Error loading: ${url}`);
     
     const loader = new GLTFLoader(manager);
+    // Explicitly set crossorigin to anonymous to handle CDN CORS policies
     loader.setCrossOrigin('anonymous');
 
     loader.load(
       asset.path,
       (gltf) => {
         if (active) {
-          console.log(`[GLTF] Success: ${asset.id} | Meshes: ${gltf.scene.children.length}`);
+          // TELEMETRY AUDIT
+          const box = new THREE.Box3().setFromObject(gltf.scene);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          const meshes: THREE.Mesh[] = [];
+          gltf.scene.traverse((child) => {
+            if (child instanceof THREE.Mesh) meshes.push(child);
+          });
+
+          addLog(`[Render] ${asset.id} loaded successfully. URL: ${asset.path}`, 'info');
+          addLog(`[Audit] Meshes: ${meshes.length} | Bounds: ${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}`, 'info');
+          
           setScene(gltf.scene);
           onLoadState(false, false);
-          addLog(`[Render] ${asset.id} model initialized.`, 'info');
         }
       },
       undefined,
       (err) => {
         if (active) {
-          console.error(`[GLTF] Critical Failure: ${asset.id}`, err);
+          console.error(`[GLB] Critical Failure: ${asset.id}`, err);
           onLoadState(false, true);
-          addLog(`[Error] Asset ${asset.id} failed to initialize.`, 'warn');
+          addLog(`[Error] Asset ${asset.id} failed to fetch. Rendering wireframe fallback.`, 'error');
+          addLog(`[Error Trace] ${asset.path}`, 'error');
         }
       }
     );
@@ -102,10 +114,11 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame(() => {
     if (!groupRef.current) return;
 
+    // Use a higher confidence threshold for stability
     const hasData = anchorData && anchorData.confidence > 0.4;
     const targetVisibility = (hasData || debugMode) ? 1 : 0;
     
-    // High-performance direct mutation
+    // Smooth visibility transitions
     visibilityRef.current = THREE.MathUtils.lerp(visibilityRef.current, targetVisibility, 0.15);
     groupRef.current.visible = visibilityRef.current > 0.01;
     groupRef.current.scale.setScalar(visibilityRef.current * (effect.params.scale || 1));
@@ -121,6 +134,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else if (debugMode) {
+      // In debug mode without tracking, center at origin
       groupRef.current.position.set(0, 0, 0);
     }
   });

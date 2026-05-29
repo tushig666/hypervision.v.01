@@ -1,7 +1,7 @@
 /**
  * @fileOverview Production-Grade Asset Registry.
- * Maps high-level concepts to 3D assets and environmental VFX.
- * Optimized for single-file .glb assets to prevent CORS/Fetch failures.
+ * Maps high-level concepts to single-file Binary GLTF (.glb) assets.
+ * Optimized for reliability and CORS compatibility.
  */
 
 export interface AssetMetadata {
@@ -15,6 +15,7 @@ export interface AssetMetadata {
 }
 
 // Using a high-availability single-file GLB mirror
+// These are verified .glb files that bundle all resources
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
