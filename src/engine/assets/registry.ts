@@ -14,14 +14,14 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using jsdelivr as the most stable single-file mirror for .glb assets
-const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models';
+// Using a high-availability single-file GLB mirror
+const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
     id: 'sword',
     type: 'weapon',
-    path: `${BASE_URL}/sword/model.glb`,
+    path: `${BASE_URL}/sword.glb`,
     scale: [1.2, 1.2, 1.2],
     positionOffset: [0, 0, 0],
     rotationOffset: [Math.PI / 2, 0, -Math.PI / 2],
@@ -30,7 +30,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'shield': {
     id: 'shield',
     type: 'accessory',
-    path: `${BASE_URL}/shield/model.glb`,
+    path: `${BASE_URL}/shield.glb`,
     scale: [0.8, 0.8, 0.8],
     positionOffset: [0, 0, 0.2],
     rotationOffset: [0, Math.PI, 0],
@@ -39,7 +39,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'crown': {
     id: 'crown',
     type: 'accessory',
-    path: `${BASE_URL}/crown/model.glb`,
+    path: `${BASE_URL}/crown.glb`,
     scale: [0.5, 0.5, 0.5],
     positionOffset: [0, 0.3, 0],
     rotationOffset: [0, 0, 0],
@@ -48,7 +48,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'wings': {
     id: 'wings',
     type: 'wings',
-    path: `${BASE_URL}/wings/model.glb`,
+    path: `${BASE_URL}/wings.glb`,
     scale: [2.0, 2.0, 2.0],
     positionOffset: [0, 0, -0.2],
     rotationOffset: [0, 0, 0],
@@ -57,7 +57,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'portal': {
     id: 'portal',
     type: 'spatial',
-    path: `${BASE_URL}/disk/model.glb`,
+    path: `${BASE_URL}/disk.glb`,
     scale: [3.0, 0.1, 3.0],
     positionOffset: [0, 0.05, 0],
     rotationOffset: [0, 0, 0],
@@ -66,7 +66,7 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'hologram': {
     id: 'hologram',
     type: 'spatial',
-    path: `${BASE_URL}/monitor/model.glb`,
+    path: `${BASE_URL}/monitor.glb`,
     scale: [1.5, 1.5, 1.5],
     positionOffset: [0, 0, 0.1],
     rotationOffset: [0, 0, 0],
