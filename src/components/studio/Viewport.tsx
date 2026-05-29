@@ -2,10 +2,10 @@
 "use client";
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, Upload, Play, Loader2, AlertCircle, X, Terminal } from 'lucide-react';
+import { Camera, Upload, Play, Loader2, AlertCircle, X, Terminal, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
-import { PerspectiveCamera, Environment, Stats } from '@react-three/drei';
+import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
 import { MediaSource, VFXEffect, TrackingAnchor } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -41,25 +41,31 @@ export function Viewport({
   const [handLandmarker, setHandLandmarker] = useState<HandLandmarker | null>(null);
   const requestRef = useRef<number>();
 
-  // Initialize MediaPipe
+  // 1. MEDIAPIPE INITIALIZATION
   useEffect(() => {
     const initMediaPipe = async () => {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-      );
-      const landmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-          delegate: "GPU"
-        },
-        runningMode: "VIDEO",
-        numHands: 2
-      });
-      setHandLandmarker(landmarker);
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        const landmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numHands: 2
+        });
+        setHandLandmarker(landmarker);
+      } catch (e) {
+        console.error("MediaPipe Init Error:", e);
+        setError("Failed to load neural vision core.");
+      }
     };
     initMediaPipe();
   }, []);
 
+  // 2. DETECTION LOOP
   const detect = useCallback(() => {
     if (videoRef.current && handLandmarker && videoRef.current.readyState >= 2) {
       const startTimeMs = performance.now();
@@ -72,6 +78,7 @@ export function Viewport({
     requestRef.current = requestAnimationFrame(detect);
   }, [handLandmarker, updatePerformance]);
 
+  // 3. COORDINATE REMAPPING (MediaPipe -> Three.js World)
   const processResults = (results: HandLandmarkerResult) => {
     const newAnchors: Record<string, TrackingAnchor> = {};
     const timestamp = Date.now();
@@ -82,49 +89,67 @@ export function Viewport({
         const prefix = handedness.toLowerCase();
         const confidence = results.handedness[index]?.[0]?.score || 0;
 
-        // Map landmarks to Three.js coordinate space
-        // MediaPipe 0..1 -> Three.js -range..range
+        /**
+         * mapLandmark
+         * Converts MediaPipe 0..1 normalized coordinates to Three.js World Space.
+         * The camera is at [0,0,5] with FOV 50.
+         * At Z=0, the frustum height is approx 4.6.
+         */
         const mapLandmark = (lm: any) => ({
-          x: (lm.x - 0.5) * -10, // Mirror and scale
-          y: (lm.y - 0.5) * -6,
-          z: lm.z * -5
+          // X: Mirror and scale to approx [-3.5, 3.5] for standard aspect ratios
+          x: (lm.x - 0.5) * -7, 
+          // Y: Scale to approx [-2.3, 2.3]
+          y: (lm.y - 0.5) * -4.5,
+          // Z: Deeply scale normalized Z into scene depth
+          z: lm.z * -3
         });
 
+        // Landmark 0 is the Wrist (Primary Phase 2 Target)
         const wrist = mapLandmark(landmarks[0]);
+        // Landmark 8 is the Index Finger Tip
         const indexTip = mapLandmark(landmarks[8]);
-        const thumbTip = mapLandmark(landmarks[4]);
 
         newAnchors[`${prefix}_wrist`] = { ...wrist, confidence, lastUpdate: timestamp, handedness, type: 'wrist' };
-        newAnchors[`${prefix}_index`] = { ...indexTip, confidence, lastUpdate: timestamp, handedness, type: 'fingers' };
         newAnchors[`${prefix}_hand`] = { ...wrist, confidence, lastUpdate: timestamp, handedness, type: 'hand' };
-        
-        // Default generic anchor
-        newAnchors['hand'] = newAnchors[`${prefix}_hand`];
+        newAnchors[`${prefix}_index`] = { ...indexTip, confidence, lastUpdate: timestamp, handedness, type: 'fingers' };
       });
     }
 
     setAnchors(newAnchors);
-    drawDebug(results);
+    if (debugMode) drawDebug(results);
   };
 
   const drawDebug = (results: HandLandmarkerResult) => {
-    if (!canvasRef.current || !videoRef.current || !debugMode) return;
+    if (!canvasRef.current || !videoRef.current) return;
     const ctx = canvasRef.current.getContext('2d');
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
     
     if (results.landmarks) {
-      ctx.strokeStyle = '#477AFF';
-      ctx.lineWidth = 2;
-      ctx.fillStyle = '#477AFF';
+      results.landmarks.forEach((landmarks, index) => {
+        const handedness = results.handedness[index]?.[0]?.categoryName;
+        
+        ctx.strokeStyle = '#477AFF';
+        ctx.fillStyle = '#477AFF';
+        ctx.lineWidth = 2;
 
-      results.landmarks.forEach(landmarks => {
+        // Draw Wrist Landmark (Target)
+        const wrist = landmarks[0];
+        const wx = wrist.x * canvasRef.current!.width;
+        const wy = wrist.y * canvasRef.current!.height;
+        
+        ctx.beginPath();
+        ctx.arc(wx, wy, 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText(`${handedness} Wrist`, wx + 10, wy);
+
+        // Draw Skeleton
         landmarks.forEach(lm => {
           const x = lm.x * canvasRef.current!.width;
           const y = lm.y * canvasRef.current!.height;
           ctx.beginPath();
-          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
           ctx.fill();
         });
       });
@@ -149,13 +174,18 @@ export function Viewport({
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { width: 1280, height: 720 } 
+        video: { 
+          width: { ideal: 1280 }, 
+          height: { ideal: 720 },
+          facingMode: "user" 
+        } 
       });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
     } catch (err: any) {
+      console.error("Camera Error:", err);
       setError('Neural sensor offline. Please check permissions.');
       onMediaSelect(null);
     } finally {
@@ -178,7 +208,6 @@ export function Viewport({
         <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
           <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
           <VFXScene effects={activeEffects} anchors={anchors} debugMode={debugMode} />
-          <Environment preset="night" />
         </Canvas>
       </div>
 
@@ -215,9 +244,10 @@ export function Viewport({
               variant="ghost" 
               size="icon" 
               onClick={onToggleDebug}
+              title="Toggle Neural Debug"
               className={`w-10 h-10 rounded-full border border-white/10 backdrop-blur-md transition-colors ${debugMode ? 'bg-primary text-white' : 'bg-black/40 text-white/60'}`}
             >
-              <Terminal className="w-4 h-4" />
+              <Target className="w-4 h-4" />
             </Button>
             <Button 
               variant="ghost" 
@@ -246,7 +276,7 @@ export function Viewport({
             
             <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Studio Ready</h2>
             <p className="text-white/40 max-w-sm mb-12 text-sm leading-relaxed">
-              Enable your camera to begin real-time hand tracking and AI visual effects.
+              Enable your camera to begin real-time hand tracking and 3D visual effects.
             </p>
             
             {error && (

@@ -1,5 +1,5 @@
 
-export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'other';
+export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'other' | 'debug_cube';
 
 export interface TrackingAnchor {
   x: number;

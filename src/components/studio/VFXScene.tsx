@@ -1,11 +1,95 @@
 
 "use client";
 
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Sphere, Box, Torus, Sparkles, MeshDistortMaterial, MeshWobbleMaterial, Float } from '@react-three/drei';
+import { Box, Sphere, AxesHelper } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import * as THREE from 'three';
+
+interface AttachmentComponentProps {
+  effect: VFXEffect;
+  anchorData?: TrackingAnchor;
+  debugMode?: boolean;
+}
+
+/**
+ * AttachmentComponent
+ * Handles the smooth interpolation of a 3D object to a tracking anchor.
+ * Features: Temporal stabilization, confidence filtering, and visual debug markers.
+ */
+function AttachmentComponent({ effect, anchorData, debugMode }: AttachmentComponentProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
+  
+  // Smoothing state (Persistent across renders)
+  const [smoothedPos] = useState(() => new THREE.Vector3());
+  const [visibility, setVisibility] = useState(0);
+
+  useFrame((state, delta) => {
+    if (!groupRef.current) return;
+
+    // 1. CONFIDENCE & STABILIZATION
+    const hasData = anchorData && anchorData.confidence > 0.6;
+    const targetVisibility = hasData ? 1 : 0;
+    
+    // Smoothly fade visibility
+    setVisibility(v => THREE.MathUtils.lerp(v, targetVisibility, 0.15));
+    groupRef.current.visible = visibility > 0.01;
+    groupRef.current.scale.setScalar(visibility);
+
+    if (hasData && anchorData) {
+      // 2. COORDINATE SMOOTHING (Exponential Moving Average)
+      // We use a high alpha (0.4) for responsiveness and low delta jitter
+      const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
+      smoothedPos.lerp(targetPos, 0.4);
+      groupRef.current.position.copy(smoothedPos);
+
+      // 3. BASE ANIMATION (Pulse/Rotate)
+      if (meshRef.current) {
+        const t = state.clock.getElapsedTime();
+        const intensity = effect.params.intensity || 1;
+        meshRef.current.rotation.y += 0.5 * delta * intensity;
+        meshRef.current.rotation.z += 0.2 * delta * intensity;
+        
+        const scale = 1 + Math.sin(t * 5) * 0.1 * intensity;
+        meshRef.current.scale.set(scale, scale, scale);
+      }
+    }
+  });
+
+  const color = effect.params.color || '#477aff';
+  const emissiveIntensity = (effect.params.glow || 1) * 2;
+
+  return (
+    <group ref={groupRef}>
+      {/* 4. THE 3D ATTACHMENT (PHASE 2: VISIBLE CUBE) */}
+      <Box ref={meshRef} args={[0.4, 0.4, 0.4]}>
+        <meshStandardMaterial 
+          color={color} 
+          emissive={color} 
+          emissiveIntensity={emissiveIntensity}
+          transparent
+          opacity={0.8}
+          roughness={0.1}
+          metalness={0.8}
+        />
+        {/* Debug Axis Helper attached to the anchor center */}
+        {debugMode && <primitive object={new THREE.AxesHelper(0.6)} />}
+      </Box>
+
+      {/* Point light to illuminate the hand region */}
+      <pointLight intensity={1 * effect.params.intensity} distance={5} color={color} />
+      
+      {/* Debug Indicator (Always visible when tracking is active) */}
+      {debugMode && (
+        <Sphere args={[0.05, 16, 16]}>
+          <meshBasicMaterial color="#ffffff" />
+        </Sphere>
+      )}
+    </group>
+  );
+}
 
 interface VFXSceneProps {
   effects: VFXEffect[];
@@ -13,134 +97,38 @@ interface VFXSceneProps {
   debugMode?: boolean;
 }
 
-function EffectItem({ effect, anchorData, debugMode }: { effect: VFXEffect, anchorData?: TrackingAnchor, debugMode?: boolean }) {
-  const meshRef = useRef<THREE.Mesh>(null);
-  const groupRef = useRef<THREE.Group>(null);
-
-  // Fallback if tracking is lost
-  const targetPos = useMemo(() => {
-    if (anchorData) return new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-    return null;
-  }, [anchorData]);
-
-  useFrame((state) => {
-    if (!groupRef.current) return;
-    
-    if (targetPos) {
-      groupRef.current.position.lerp(targetPos, 0.3);
-      groupRef.current.visible = true;
-    } else {
-      groupRef.current.visible = false;
-    }
-
-    if (meshRef.current) {
-      const t = state.clock.getElapsedTime();
-      const intensity = effect.params.intensity || 1;
-
-      if (effect.animation.includes('pulsing')) {
-        const s = 1 + Math.sin(t * 4) * 0.2 * intensity;
-        meshRef.current.scale.set(s, s, s);
-      }
-      if (effect.animation.includes('dynamic') || effect.animation.includes('swirling')) {
-        meshRef.current.rotation.y += 0.05 * intensity;
-        meshRef.current.rotation.z += 0.02 * intensity;
-      }
-    }
-  });
-
-  const color = effect.params.color || '#477aff';
-  const emissiveIntensity = (effect.params.glow || 1) * 10;
-
-  return (
-    <group ref={groupRef}>
-      {/* CORE VFX MAPPING */}
-      <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
-        <group ref={meshRef}>
-          {effect.type === 'shield' && (
-            <Torus args={[0.8, 0.05, 16, 100]}>
-              <MeshDistortMaterial 
-                color={color} 
-                speed={4} 
-                distort={0.4} 
-                transparent 
-                opacity={0.7} 
-                emissive={color}
-                emissiveIntensity={emissiveIntensity}
-              />
-            </Torus>
-          )}
-
-          {effect.type === 'weapon' && (
-            <group>
-              <Box args={[0.1, 2.0, 0.1]}>
-                <MeshWobbleMaterial 
-                  color={color} 
-                  factor={0.6} 
-                  speed={10} 
-                  emissive={color} 
-                  emissiveIntensity={emissiveIntensity * 1.5} 
-                />
-              </Box>
-              <Sparkles count={40} scale={2} size={3} color={color} speed={2} />
-            </group>
-          )}
-
-          {(effect.type === 'aura' || effect.type === 'particles' || effect.type === 'other') && (
-            <group>
-              <Sphere args={[0.6, 32, 32]}>
-                <MeshDistortMaterial 
-                  color={color} 
-                  speed={6} 
-                  distort={0.6} 
-                  transparent 
-                  opacity={0.4} 
-                  emissive={color}
-                  emissiveIntensity={emissiveIntensity}
-                />
-              </Sphere>
-              <Sparkles count={60} scale={1.5} size={4} speed={3} color={color} />
-            </group>
-          )}
-
-          {effect.type === 'wings' && (
-            <group scale={1.2}>
-              <Box args={[1.5, 0.6, 0.05]} position={[-0.9, 0, -0.1]} rotation={[0, 0.4, 0.2]}>
-                <MeshDistortMaterial color={color} speed={3} distort={0.5} transparent opacity={0.5} emissive={color} emissiveIntensity={emissiveIntensity} />
-              </Box>
-              <Box args={[1.5, 0.6, 0.05]} position={[0.9, 0, -0.1]} rotation={[0, -0.4, -0.2]}>
-                <MeshDistortMaterial color={color} speed={3} distort={0.5} transparent opacity={0.5} emissive={color} emissiveIntensity={emissiveIntensity} />
-              </Box>
-            </group>
-          )}
-        </group>
-      </Float>
-
-      <pointLight intensity={2 * effect.params.intensity} distance={10} color={color} />
-    </group>
-  );
-}
-
 export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <pointLight position={[10, 10, 10]} intensity={1} />
+      <ambientLight intensity={0.4} />
+      <pointLight position={[5, 5, 5]} intensity={1.5} />
+      <Environment lightIntensity={0.5} />
       
       {effects.filter(e => e.active).map((effect) => {
-        // Resolve anchor: Check for specific 'right_wrist' or 'left_wrist' or fallback to 'hand'
-        const targetAnchor = anchors[`right_${effect.anchor.toLowerCase()}`] || 
-                             anchors[`left_${effect.anchor.toLowerCase()}`] || 
-                             anchors[effect.anchor.toLowerCase()];
+        // Resolve target anchor (Wrist is the primary Phase 2 target)
+        // We look for specific handedness or fallback to generic 'hand'
+        const targetKey = effect.anchor.includes('_') ? effect.anchor : `right_${effect.anchor}`;
+        const anchorData = anchors[targetKey] || anchors[`left_${effect.anchor}`] || anchors[effect.anchor];
         
         return (
-          <EffectItem 
+          <AttachmentComponent 
             key={effect.id} 
             effect={effect} 
-            anchorData={targetAnchor} 
+            anchorData={anchorData} 
             debugMode={debugMode}
           />
         );
       })}
+    </>
+  );
+}
+
+// Internal Environment setup to avoid external deps if not loaded
+function Environment({ lightIntensity }: { lightIntensity: number }) {
+  return (
+    <>
+      <directionalLight position={[10, 10, 10]} intensity={lightIntensity} />
+      <directionalLight position={[-10, 5, 10]} intensity={lightIntensity * 0.5} />
     </>
   );
 }
