@@ -32,6 +32,7 @@ if (typeof window !== 'undefined') {
   const originalError = console.error;
   const originalLog = console.log;
   const originalInfo = console.info;
+  const originalDebug = console.debug;
 
   const isNeuralNoise = (msg: any) => {
     if (typeof msg !== 'string') return false;
@@ -49,6 +50,10 @@ if (typeof window !== 'undefined') {
   console.info = (...args) => {
     if (isNeuralNoise(args[0])) return;
     originalInfo.apply(console, args);
+  };
+  console.debug = (...args) => {
+    if (isNeuralNoise(args[0])) return;
+    originalDebug.apply(console, args);
   };
 }
 
@@ -83,6 +88,7 @@ export function Viewport({
   const [imageSegmenter, setImageSegmenter] = useState<ImageSegmenter | null>(null);
   
   const requestRef = useRef<number>(null);
+  const lastLogTime = useRef<number>(0);
 
   useEffect(() => {
     const initVisionTasks = async () => {
@@ -163,6 +169,27 @@ export function Viewport({
       y: (lm.y - 0.5) * -4.5,
       z: (lm.z || 0) * -2
     });
+
+    // DIAGNOSTIC LOGGING (Throttled to every 3 seconds)
+    if (timestamp - lastLogTime.current > 3000) {
+      const handCount = handResults?.landmarks?.length || 0;
+      const faceCount = faceResults?.faceLandmarks?.length || 0;
+      const poseCount = poseResults?.landmarks?.length || 0;
+
+      let debugMsg = `Telemetry: Hands: ${handCount}, Faces: ${faceCount}, Poses: ${poseCount}`;
+      
+      if (handCount > 0) {
+        const lm = handResults!.landmarks[0][0];
+        debugMsg += ` | Hand[0] Wrist: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`;
+      }
+      if (faceCount > 0) {
+        const lm = faceResults!.faceLandmarks[0][1];
+        debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`;
+      }
+
+      addLog(debugMsg, 'info');
+      lastLogTime.current = timestamp;
+    }
 
     if (handResults?.landmarks) {
       handResults.landmarks.forEach((landmarks, index) => {
@@ -251,11 +278,19 @@ export function Viewport({
         anchors: newAnchors
       });
     }
-  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph]);
+  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, addLog]);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 4) {
+    if (videoRef.current && videoRef.current.readyState === 4) {
       const startTimeMs = performance.now();
+      
+      // Temporary log suppression during inference
+      const log = console.log;
+      const info = console.info;
+      const error = console.error;
+      const debug = console.debug;
+      console.log = console.info = console.error = console.debug = () => {};
+
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -266,6 +301,12 @@ export function Viewport({
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {}
       
+      // Restore console
+      console.log = log;
+      console.info = info;
+      console.error = error;
+      console.debug = debug;
+
       updatePerformance({ latency: Math.round(performance.now() - startTimeMs), fps: 60 });
     }
     requestRef.current = requestAnimationFrame(detect);
@@ -362,7 +403,7 @@ export function Viewport({
             exit={{ opacity: 0 }} 
             className="absolute inset-0 flex flex-col items-center justify-start pt-2 lg:pt-4 bg-[#0F0F11] z-40 p-6 text-center"
           >
-            <div className="w-10 h-10 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
+            <div className="w-8 h-8 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
               <Camera className="w-4 h-4 text-primary" />
             </div>
             <h2 className="text-lg font-headline font-bold mb-0.5 tracking-tight">Studio Ready</h2>
