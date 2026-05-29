@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Sparkles, Loader2, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,8 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
     try {
       const result = await nlvfxPromptEffectGeneration({ prompt });
       
+      // RUNTIME AUDIT: LOG RAW AI INTENT
+      console.debug('[Audit] Gemini Output JSON:', JSON.stringify(result, null, 2));
       addLog(`AI Reasoning: ${result.reasoning}`, 'ai');
 
       // Process each intent returned by the AI

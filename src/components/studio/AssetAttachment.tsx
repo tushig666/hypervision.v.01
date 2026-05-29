@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useRef, useState, useMemo, Suspense } from 'react';
+import React, { useRef, useState, useMemo, Suspense, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF, Box } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
@@ -18,36 +18,36 @@ interface AssetAttachmentProps {
 
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   const [loadError, setLoadError] = useState(false);
+  const { addLog } = useStudioStore();
   
-  // Custom hook usage with error handling
-  let sceneResult: any = null;
-  try {
-    const { scene } = useGLTF(asset.path);
-    sceneResult = scene;
-  } catch (err) {
-    if (!loadError) setLoadError(true);
-    return null;
-  }
+  const { scene } = useGLTF(asset.path);
 
   const clonedScene = useMemo(() => {
-    if (sceneResult) {
-      const clone = sceneResult.clone();
+    if (scene) {
+      const clone = scene.clone();
       clone.scale.set(...asset.scale);
       clone.rotation.set(...asset.rotationOffset);
       clone.position.set(...asset.positionOffset);
       
+      let meshCount = 0;
       clone.traverse((child: any) => {
-        if (child instanceof THREE.Mesh && child.material) {
-          child.material = child.material.clone();
-          child.material.emissive = new THREE.Color(effect.params.color);
-          child.material.emissiveIntensity = effect.params.glow * 2;
-          child.material.transparent = true;
+        if (child instanceof THREE.Mesh) {
+          meshCount++;
+          if (child.material) {
+            child.material = child.material.clone();
+            child.material.emissive = new THREE.Color(effect.params.color);
+            child.material.emissiveIntensity = effect.params.glow * 2;
+            child.material.transparent = true;
+          }
         }
       });
+      
+      // RUNTIME AUDIT: MESH COMPLEXITY
+      console.debug(`[Audit] Asset ${asset.id} loaded. Sub-mesh count: ${meshCount}`);
       return clone;
     }
     return null;
-  }, [sceneResult, asset, effect.params.color, effect.params.glow]);
+  }, [scene, asset, effect.params.color, effect.params.glow]);
 
   if (loadError || !clonedScene) {
     return (
@@ -62,18 +62,25 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const { state } = useStudioStore();
+  const { state, addLog } = useStudioStore();
   
   const [smoothedPos] = useState(() => new THREE.Vector3());
   const [smoothedRot] = useState(() => new THREE.Quaternion());
   const [visibility, setVisibility] = useState(0);
+  const lastLogTime = useRef<number>(0);
 
-  useFrame((stateContext, delta) => {
+  useFrame((stateContext) => {
     if (!groupRef.current) return;
 
     const hasData = anchorData && anchorData.confidence > 0.4;
     let targetVisibility = hasData ? 1 : 0;
     
+    // RUNTIME AUDIT: FRUSTUM CHECK
+    const frustum = new THREE.Frustum();
+    const matrix = new THREE.Matrix4().multiplyMatrices(stateContext.camera.projectionMatrix, stateContext.camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(matrix);
+    const inFrustum = frustum.containsPoint(groupRef.current.position);
+
     // SPATIAL OCCLUSION ENGINE
     if (hasData && anchorData && state.depthMap) {
       const screenPos = smoothedPos.clone().project(stateContext.camera);
@@ -81,9 +88,8 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
       const y = Math.floor((-screenPos.y * 0.5 + 0.5) * 256);
       const depthIdx = y * 256 + x;
       
-      // If a Person (15) or Object is detected "in front" of the asset
       if (state.depthMap[depthIdx] === 15 && (anchorData.type === 'back' || anchorData.type === 'wall')) {
-        targetVisibility *= 0.2; // Partially occlude
+        targetVisibility *= 0.2; 
       }
     }
 
@@ -101,6 +107,14 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         smoothedRot.slerp(targetRot, 0.15);
         groupRef.current.quaternion.copy(smoothedRot);
       }
+    }
+
+    // THROTTLED RUNTIME AUDIT LOGGING
+    const now = Date.now();
+    if (now - lastLogTime.current > 3000 && hasData) {
+      const pos = groupRef.current.position;
+      addLog(`[RenderAudit] ${effect.name} | Pos: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)} | InFrustum: ${inFrustum} | Visible: ${groupRef.current.visible}`, 'info');
+      lastLogTime.current = now;
     }
   });
 
