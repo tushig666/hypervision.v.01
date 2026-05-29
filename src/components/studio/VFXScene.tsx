@@ -2,7 +2,7 @@
 "use client";
 
 import React from 'react';
-import { VFXEffect, TrackingAnchor, SpatialSurface, DetectedObject } from '@/engine/types';
+import { VFXEffect, TrackingAnchor, SpatialSurface } from '@/engine/types';
 import { AssetAttachment } from './AssetAttachment';
 import { resolveAsset } from '@/engine/assets/registry';
 import { useStudioStore } from '@/hooks/use-studio-store';
@@ -53,11 +53,10 @@ export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
     // 3. Check Object Anchors (Vision)
     const detection = state.detections.find(d => d.label.toLowerCase() === target);
     if (detection) {
-      // Map 2D center to normalized world space (approximated)
       return {
         x: (detection.center.x / 1280 - 0.5) * -7.5,
         y: (detection.center.y / 720 - 0.5) * -4.5,
-        z: -2.5, // Standard depth for mid-ground objects
+        z: -2.5,
         confidence: detection.confidence,
         lastUpdate: Date.now(),
         type: 'object'
@@ -69,8 +68,14 @@ export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
 
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <pointLight position={[10, 10, 10]} intensity={1} />
+      {/* DIAGNOSTIC RENDER PROOF: Static 1m Red Cube at Origin */}
+      <mesh position={[0, 0, 0]}>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#ff0000" emissive="#ff0000" emissiveIntensity={0.5} />
+      </mesh>
+
+      <ambientLight intensity={1.0} />
+      <pointLight position={[10, 10, 10]} intensity={2.0} />
       
       {debugMode && state.sceneGraph.surfaces.map(surface => (
         <SurfaceHelper key={surface.id} surface={surface} />
