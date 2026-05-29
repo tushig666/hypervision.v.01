@@ -269,9 +269,6 @@ export function Viewport({
     }
 
     if (segmentResults?.categoryMask) {
-      const mask = segmentResults.categoryMask.getAsFloat32Array();
-      setDepthMap(mask);
-      
       const surfaces: SpatialSurface[] = [];
       updateSceneGraph({
         surfaces,
@@ -279,7 +276,7 @@ export function Viewport({
         anchors: newAnchors
       });
     }
-  }, [setAnchors, setDetections, setDepthMap, updateSceneGraph, addLog]);
+  }, [setAnchors, setDetections, updateSceneGraph, addLog]);
 
   const detect = useCallback(() => {
     if (videoRef.current && videoRef.current.readyState >= 4) {
