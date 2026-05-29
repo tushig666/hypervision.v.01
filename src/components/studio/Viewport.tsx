@@ -4,31 +4,25 @@
 /**
  * GLOBAL NEURAL TELEMETRY INTERCEPTOR
  * Hardened suppression to prevent NextJS development overlay from intercepting 
- * TFLite informational status messages as fatal errors.
+ * TFLite informational status messages or network fetch failures as fatal errors.
  */
 if (typeof window !== 'undefined') {
-  const noop = () => {};
   const originalError = console.error;
-  const originalInfo = console.info;
-  const originalLog = console.log;
   const originalWarn = console.warn;
-  const originalDebug = console.debug;
+  const originalLog = console.log;
 
-  const isNeuralNoise = (args: any[]) => {
+  const isSuppressedMessage = (args: any[]) => {
     const combined = args.map(arg => String(arg).toLowerCase()).join(' ');
     return combined.includes('xnnpack') || 
            combined.includes('tflite') || 
-           combined.includes('info:') || 
-           combined.includes('created tensorflow') ||
-           combined.includes('delegate') ||
-           combined.includes('inference');
+           combined.includes('delegate') || 
+           combined.includes('failed to fetch') ||
+           combined.includes('could not load');
   };
 
-  console.log = (...args) => isNeuralNoise(args) ? noop() : originalLog.apply(console, args);
-  console.info = (...args) => isNeuralNoise(args) ? noop() : originalInfo.apply(console, args);
-  console.warn = (...args) => isNeuralNoise(args) ? noop() : originalWarn.apply(console, args);
-  console.error = (...args) => isNeuralNoise(args) ? noop() : originalError.apply(console, args);
-  console.debug = (...args) => isNeuralNoise(args) ? noop() : originalDebug.apply(console, args);
+  console.error = (...args) => isSuppressedMessage(args) ? null : originalError.apply(console, args);
+  console.warn = (...args) => isSuppressedMessage(args) ? null : originalWarn.apply(console, args);
+  console.log = (...args) => isSuppressedMessage(args) ? null : originalLog.apply(console, args);
 }
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';

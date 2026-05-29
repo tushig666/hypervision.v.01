@@ -24,7 +24,8 @@ class ModelErrorBoundary extends React.Component<{ children: React.ReactNode, fa
   }
   static getDerivedStateFromError() { return { hasError: true }; }
   componentDidCatch(error: any) {
-    console.warn('[VFXEngine] Model failed to load, falling back to debug primitive.', error);
+    // Silence common fetch/loading errors from the dev overlay
+    console.warn('[VFXEngine] Asset failed to load, falling back to debug wireframe.');
   }
   render() {
     if (this.state.hasError) return this.props.fallback;
@@ -115,7 +116,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     if (now - lastLogTime.current > 3000 && hasData) {
       const pos = groupRef.current.position;
       const rot = groupRef.current.rotation;
-      addLog(`[Telemetry] ${effect.name} | Pos: (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) | Rot: (${rot.x.toFixed(2)}, ${rot.y.toFixed(2)}) | Frustum: ${inFrustum} | Visible: ${groupRef.current.visible}`, 'info');
+      addLog(`[Telemetry] ${effect.name} | Pos: (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) | Frustum: ${inFrustum} | Visible: ${groupRef.current.visible}`, 'info');
       lastLogTime.current = now;
     }
   });
@@ -128,7 +129,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
 
   return (
     <group ref={groupRef}>
-      <ModelErrorBoundary fallback={debugFallback}>
+      <ModelErrorBoundary key={asset.path} fallback={debugFallback}>
         <Suspense fallback={debugFallback}>
           <ModelRenderer asset={asset} effect={effect} />
         </Suspense>

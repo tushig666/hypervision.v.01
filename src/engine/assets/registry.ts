@@ -14,8 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Using a more reliable DigitalOcean mirror for pmndrs market assets
-const BASE_URL = 'https://market-assets.fra1.cdn.digitaloceanspaces.com/market-assets/models';
+// Using jsDelivr as the most reliable mirror for pmndrs market assets
+const BASE_URL = 'https://cdn.jsdelivr.net/gh/pmndrs/market-assets@master/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
