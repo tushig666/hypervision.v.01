@@ -1,16 +1,17 @@
+
 /**
- * @fileOverview Centralized Asset Registry for 3D Models and VFX.
- * Defines metadata, anchor offsets, and paths for all support effects.
+ * @fileOverview Production-Grade Asset Registry.
+ * Maps high-level concepts to 3D assets and environmental VFX.
  */
 
 export interface AssetMetadata {
   id: string;
-  type: 'weapon' | 'armor' | 'wings' | 'accessory' | 'environment';
+  type: 'weapon' | 'armor' | 'wings' | 'accessory' | 'environment' | 'spatial';
   path: string;
   scale: [number, number, number];
   positionOffset: [number, number, number];
-  rotationOffset: [number, number, number]; // Euler in radians
-  anchor: 'hand' | 'wrist' | 'back' | 'head' | 'body' | 'shoulders' | 'chest';
+  rotationOffset: [number, number, number];
+  anchor: string;
 }
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
@@ -49,24 +50,35 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
     positionOffset: [0, 0, -0.2],
     rotationOffset: [0, 0, 0],
     anchor: 'back'
+  },
+  'portal': {
+    id: 'portal',
+    type: 'spatial',
+    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/disk/model.gltf',
+    scale: [3.0, 0.1, 3.0],
+    positionOffset: [0, 0.05, 0],
+    rotationOffset: [0, 0, 0],
+    anchor: 'floor'
+  },
+  'hologram': {
+    id: 'hologram',
+    type: 'spatial',
+    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/monitor/model.gltf',
+    scale: [1.5, 1.5, 1.5],
+    positionOffset: [0, 0, 0.1],
+    rotationOffset: [0, 0, 0],
+    anchor: 'wall'
   }
 };
 
-/**
- * Resolves a prompt keyword to a registry asset.
- * Logic is fuzzy-mapped to handle AI-suggested variations.
- */
 export function resolveAsset(assetKey: string): AssetMetadata | null {
   const key = assetKey.toLowerCase();
-  
-  // Direct match
   if (ASSET_REGISTRY[key]) return ASSET_REGISTRY[key];
-  
-  // Fuzzy variations
-  if (key.includes('sword') || key.includes('blade') || key.includes('saber')) return ASSET_REGISTRY.sword;
-  if (key.includes('shield') || key.includes('buckler')) return ASSET_REGISTRY.shield;
-  if (key.includes('crown') || key.includes('tiara') || key.includes('helmet')) return ASSET_REGISTRY.crown;
-  if (key.includes('wings') || key.includes('angel')) return ASSET_REGISTRY.wings;
-  
+  if (key.includes('sword') || key.includes('blade')) return ASSET_REGISTRY.sword;
+  if (key.includes('shield')) return ASSET_REGISTRY.shield;
+  if (key.includes('crown')) return ASSET_REGISTRY.crown;
+  if (key.includes('wings')) return ASSET_REGISTRY.wings;
+  if (key.includes('portal') || key.includes('gate')) return ASSET_REGISTRY.portal;
+  if (key.includes('hologram') || key.includes('screen')) return ASSET_REGISTRY.hologram;
   return null;
 }

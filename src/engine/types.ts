@@ -1,5 +1,5 @@
 
-export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'other' | 'debug_cube';
+export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'hologram' | 'fire' | 'other' | 'debug_cube';
 
 export interface TrackingAnchor {
   x: number;
@@ -64,7 +64,7 @@ export interface VFXEffect {
   id: string;
   name: string;
   type: EffectType;
-  anchor: string; // e.g., 'hand', 'head', 'floor', 'desk'
+  anchor: string; // e.g., 'hand', 'head', 'floor', 'wall', 'cup', 'phone'
   material: string[];
   animation: string[];
   active: boolean;
@@ -73,6 +73,7 @@ export interface VFXEffect {
     glow: number;
     color: string;
     particleBehavior?: string[];
+    scale?: number;
   };
 }
 
