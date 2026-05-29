@@ -7,7 +7,6 @@ import { AssetAttachment } from './AssetAttachment';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { resolveAsset } from '@/engine/assets/registry';
 import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
-import { Box } from '@react-three/drei';
 
 /**
  * PRODUCTION DIAGNOSTIC COMPONENT
@@ -45,11 +44,6 @@ export function VFXScene() {
       <pointLight position={[10, 10, 10]} intensity={2} />
       
       <RendererStats />
-
-      {/* GLOBAL DIAGNOSTIC ANCHOR: Visual proof that the WebGL context is active */}
-      <Box position={[0, 0, 0]} args={[0.05, 0.05, 0.05]}>
-        <meshBasicMaterial color="#00FF00" wireframe />
-      </Box>
       
       {activeEffects.map((effect) => {
         const asset = resolveAsset(effect.name);
@@ -58,10 +52,10 @@ export function VFXScene() {
         const fallbackAsset = {
           id: effect.name,
           type: effect.type || 'other',
-          path: '', // Triggers wireframe fallback in AssetAttachment
-          scale: [1, 1, 1],
-          positionOffset: [0, 0, 0],
-          rotationOffset: [0, 0, 0],
+          path: '', 
+          scale: [1, 1, 1] as [number, number, number],
+          positionOffset: [0, 0, 0] as [number, number, number],
+          rotationOffset: [0, 0, 0] as [number, number, number],
           anchor: effect.anchor
         };
 
@@ -69,9 +63,9 @@ export function VFXScene() {
           <AssetAttachment 
             key={effect.id}
             effect={effect}
-            asset={(asset as any) || fallbackAsset}
+            asset={asset || fallbackAsset}
             anchorData={anchors[effect.anchor]}
-            debugMode={debugMode || true} // Force debug visibility for verification
+            debugMode={debugMode}
           />
         );
       })}

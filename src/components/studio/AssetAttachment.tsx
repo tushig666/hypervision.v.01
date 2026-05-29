@@ -10,55 +10,49 @@ import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
 
-interface AssetAttachmentProps {
-  effect: VFXEffect;
-  anchorData?: TrackingAnchor;
-  asset: AssetMetadata;
-  debugMode?: boolean;
-}
-
 /**
  * MODEL RENDERER
- * Loads GLB assets but provides an internal fallback to prevent black screens.
+ * Atomic component that handles its own Loading -> Success/Error transition.
+ * Ensures exactly one mesh exists in the scene graph for this effect.
  */
-function ModelRenderer({ asset, effect, onLoadState }: { 
+function ModelRenderer({ asset, effect }: { 
   asset: AssetMetadata, 
-  effect: VFXEffect,
-  onLoadState: (loading: boolean, error: boolean) => void 
+  effect: VFXEffect
 }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
+  const [hasError, setHasError] = useState(false);
   const { addLog } = useStudioStore();
 
   useEffect(() => {
     if (!asset.path) {
-      onLoadState(false, true);
+      setHasError(true);
       return;
     }
 
     let active = true;
-    onLoadState(true, false);
-    
     const loader = new GLTFLoader();
+    
+    addLog(`[AssetAudit] START_LOAD: ${asset.id}`, 'info');
+    
     loader.load(
       asset.path,
       (gltf) => {
         if (active) {
           addLog(`[AssetAudit] LOAD_SUCCESS: ${asset.id}`, 'info');
           setScene(gltf.scene);
-          onLoadState(false, false);
         }
       },
       undefined,
       (err) => {
         if (active) {
-          addLog(`[AssetAudit] LOAD_ERROR: ${asset.id} | Using fallback wireframe.`, 'error');
-          onLoadState(false, true);
+          addLog(`[AssetAudit] LOAD_ERROR: ${asset.id} | Using error fallback.`, 'error');
+          setHasError(true);
         }
       }
     );
 
     return () => { active = false; };
-  }, [asset.path, asset.id, addLog, onLoadState]);
+  }, [asset.path, asset.id, addLog]);
 
   const processedScene = useMemo(() => {
     if (!scene) return null;
@@ -81,12 +75,23 @@ function ModelRenderer({ asset, effect, onLoadState }: {
     return clone;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
-  // NO SILENT NULL: If scene is not ready, return a tiny indicator
-  if (!processedScene) return (
-    <Box args={[0.05, 0.05, 0.05]}>
-      <meshBasicMaterial color="#FFFFFF" wireframe />
-    </Box>
-  );
+  // ATOMIC VISUAL SWAP
+  if (hasError) {
+    return (
+      <Box args={[0.2, 0.2, 0.2]}>
+        <meshBasicMaterial color={effect.params.color || "#FF0000"} wireframe />
+      </Box>
+    );
+  }
+
+  if (!processedScene) {
+    // TEMPORARY LOADING INDICATOR (Replaced immediately on success)
+    return (
+      <Box args={[0.1, 0.1, 0.1]}>
+        <meshBasicMaterial color="#477AFF" wireframe />
+      </Box>
+    );
+  }
 
   return <primitive object={processedScene} />;
 }
@@ -96,19 +101,10 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   const smoothedPos = useRef(new THREE.Vector3());
   const smoothedRot = useRef(new THREE.Quaternion());
   
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
-  const { addLog } = useStudioStore();
-
-  const handleLoadState = (loading: boolean, error: boolean) => {
-    setIsLoading(loading);
-    setHasError(error);
-  };
-
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // STABILITY FIX: Force visibility true to eliminate black screen
+    // FORCE VISIBILITY: Prevent black screen during state transitions
     groupRef.current.visible = true;
 
     const hasTracking = anchorData && anchorData.confidence > 0.3;
@@ -124,35 +120,14 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
     } else {
-      // DEFAULT POSITION: Keep visible at origin if no tracking
+      // DEFAULT POSITION: Center at origin if no tracking
       groupRef.current.position.set(0, 0, 0);
     }
   });
 
   return (
     <group ref={groupRef}>
-      {/* 
-          VISUAL FAIL-SAFE: 
-          If there's an error, a path missing, or we're loading, show a wireframe box.
-          This ensures the user ALWAYS sees where the effect is supposed to be.
-      */}
-      {hasError || !asset.path ? (
-        <Box args={[0.2, 0.2, 0.2]}>
-          <meshBasicMaterial color={effect.params.color || "#FF0000"} wireframe />
-        </Box>
-      ) : (
-        <ModelRenderer 
-          asset={asset} 
-          effect={effect} 
-          onLoadState={handleLoadState} 
-        />
-      )}
-      
-      {isLoading && !hasError && (
-        <Box args={[0.1, 0.1, 0.1]}>
-          <meshBasicMaterial color="#477AFF" wireframe />
-        </Box>
-      )}
+      <ModelRenderer asset={asset} effect={effect} />
     </group>
   );
 }
