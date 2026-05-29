@@ -10,7 +10,7 @@ export interface AssetMetadata {
   scale: [number, number, number];
   positionOffset: [number, number, number];
   rotationOffset: [number, number, number]; // Euler in radians
-  anchor: 'hand' | 'wrist' | 'back' | 'head' | 'body';
+  anchor: 'hand' | 'wrist' | 'back' | 'head' | 'body' | 'shoulders' | 'chest';
 }
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
@@ -40,6 +40,15 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
     positionOffset: [0, 0.3, 0],
     rotationOffset: [0, 0, 0],
     anchor: 'head'
+  },
+  'wings': {
+    id: 'wings',
+    type: 'wings',
+    path: 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models/wings/model.gltf',
+    scale: [2.0, 2.0, 2.0],
+    positionOffset: [0, 0, -0.2],
+    rotationOffset: [0, 0, 0],
+    anchor: 'back'
   }
 };
 
@@ -57,6 +66,7 @@ export function resolveAsset(assetKey: string): AssetMetadata | null {
   if (key.includes('sword') || key.includes('blade') || key.includes('saber')) return ASSET_REGISTRY.sword;
   if (key.includes('shield') || key.includes('buckler')) return ASSET_REGISTRY.shield;
   if (key.includes('crown') || key.includes('tiara') || key.includes('helmet')) return ASSET_REGISTRY.crown;
+  if (key.includes('wings') || key.includes('angel')) return ASSET_REGISTRY.wings;
   
   return null;
 }

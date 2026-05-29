@@ -1,4 +1,3 @@
-
 "use client";
 
 import React from 'react';
@@ -20,14 +19,21 @@ export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
       <directionalLight position={[-5, 5, 5]} intensity={0.5} />
       
       {effects.filter(e => e.active).map((effect) => {
-        // Resolve target anchor (Look for handedness prefix or fallback)
-        const targetKey = effect.anchor.includes('_') ? effect.anchor : `right_${effect.anchor}`;
-        const anchorData = anchors[targetKey] || anchors[`left_${effect.anchor}`] || anchors[effect.anchor];
+        // Advanced Anchor Resolution
+        // 1. Exact match (e.g. 'head', 'back')
+        // 2. Handedness prefix (e.g. 'right_hand')
+        let anchorData = anchors[effect.anchor];
+        
+        if (!anchorData) {
+          // If the effect asks for 'hand' or 'wrist', try 'right_' then 'left_'
+          if (effect.anchor === 'hand' || effect.anchor === 'wrist') {
+            anchorData = anchors[`right_${effect.anchor}`] || anchors[`left_${effect.anchor}`];
+          }
+        }
         
         // Resolve 3D asset metadata
         const asset = resolveAsset(effect.name);
         
-        // If we have a registry asset, use the AssetAttachment system
         if (asset) {
           return (
             <AssetAttachment 
@@ -40,7 +46,6 @@ export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
           );
         }
 
-        // Default fallback for effects not in registry (Phase 2 style)
         return null;
       })}
     </>
