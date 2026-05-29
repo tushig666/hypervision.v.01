@@ -91,7 +91,6 @@ export function Viewport({
         try {
           const detector = await ObjectDetector.createFromOptions(vision, {
             baseOptions: {
-              // Try the most stable task URL
               modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
               delegate: "GPU"
             },
@@ -395,7 +394,7 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-center bg-[#0F0F11] z-40 p-12 text-center">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center pt-24 lg:pt-32 bg-[#0F0F11] z-40 p-12 text-center">
             <div className="w-20 h-20 rounded-3xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-8">
               <Camera className="w-8 h-8 text-primary" />
             </div>
