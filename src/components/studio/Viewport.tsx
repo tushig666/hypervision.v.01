@@ -64,7 +64,6 @@ export function Viewport({
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
         
-        // Initialize landmarker tasks individually for resilience
         HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
@@ -95,7 +94,7 @@ export function Viewport({
 
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.task",
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.tflite",
             delegate: "GPU"
           },
           runningMode: "VIDEO",
@@ -144,7 +143,6 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    // 1. HANDS
     if (handResults?.landmarks) {
       handResults.landmarks.forEach((landmarks, index) => {
         const handedness = handResults.handedness[index]?.[0]?.categoryName as 'Left' | 'Right';
@@ -178,7 +176,6 @@ export function Viewport({
       });
     }
 
-    // 2. POSE
     if (poseResults?.landmarks && poseResults.landmarks.length > 0) {
       const landmarks = poseResults.landmarks[0];
       const leftShoulder = landmarks[11];
@@ -189,7 +186,6 @@ export function Viewport({
       newAnchors['body'] = { ...pos, confidence: 0.8, lastUpdate: timestamp, type: 'body' };
     }
 
-    // 3. FACE
     if (faceResults?.faceLandmarks && faceResults.faceLandmarks.length > 0) {
       const landmarks = faceResults.faceLandmarks[0];
       const nose = landmarks[1];
@@ -199,7 +195,6 @@ export function Viewport({
 
     setAnchors(newAnchors);
 
-    // 4. OBJECTS
     let currentObjects: DetectedObject[] = [];
     if (objectResults?.detections) {
       currentObjects = objectResults.detections.map((det, idx) => {
@@ -224,7 +219,6 @@ export function Viewport({
       setDetections(currentObjects);
     }
 
-    // 5. WORLD UNDERSTANDING
     if (segmentResults?.categoryMask) {
       const mask = segmentResults.categoryMask.getAsFloat32Array();
       setDepthMap(mask);
@@ -277,17 +271,22 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
       const startTimeMs = performance.now();
       
-      // AGGRESSIVE DEFENIVE: Suppress all internal logs from MediaPipe/TFLite
-      // which are sometimes treated as errors in Next.js development overlay.
-      const originalError = console.error;
-      const originalInfo = console.info;
-      const originalLog = console.log;
-      const originalWarn = console.warn;
+      const noop = () => {};
+      const original = {
+        log: console.log,
+        info: console.info,
+        warn: console.warn,
+        error: console.error,
+        debug: console.debug,
+        trace: console.trace,
+      };
       
-      console.error = () => {};
-      console.info = () => {};
-      console.log = () => {};
-      console.warn = () => {};
+      console.log = noop;
+      console.info = noop;
+      console.warn = noop;
+      console.error = noop;
+      console.debug = noop;
+      console.trace = noop;
 
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -298,12 +297,9 @@ export function Viewport({
         
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {
-        // Suppress transient vision errors
+        // Silently consume vision errors
       } finally {
-        console.error = originalError;
-        console.info = originalInfo;
-        console.log = originalLog;
-        console.warn = originalWarn;
+        Object.assign(console, original);
       }
       
       const latency = performance.now() - startTimeMs;
@@ -321,7 +317,6 @@ export function Viewport({
     const height = canvasRef.current.height;
     ctx.clearRect(0, 0, width, height);
     
-    // Draw surface indicators
     ctx.strokeStyle = '#477AFF';
     ctx.setLineDash([5, 5]);
     ctx.lineWidth = 2;
@@ -331,7 +326,6 @@ export function Viewport({
     ctx.stroke();
     ctx.setLineDash([]);
     
-    // Objects
     if (objects?.detections) {
       objects.detections.forEach(det => {
         const box = det.boundingBox!;
@@ -344,7 +338,6 @@ export function Viewport({
       });
     }
 
-    // Hands
     if (hands?.landmarks) {
       ctx.fillStyle = '#477AFF';
       hands.landmarks.forEach(lms => lms.forEach(lm => {
@@ -439,20 +432,20 @@ export function Viewport({
 
       <AnimatePresence>
         {!mediaSource && !isInitializing && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-12 lg:pt-20 bg-[#0F0F11] z-40 p-8 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-6">
-              <Camera className="w-6 h-6 text-primary" />
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 flex flex-col items-center justify-start pt-8 lg:pt-16 bg-[#0F0F11] z-40 p-8 text-center">
+            <div className="w-12 h-12 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-4">
+              <Camera className="w-5 h-5 text-primary" />
             </div>
-            <h2 className="text-2xl font-headline font-bold mb-3 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-8 text-xs">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
+            <h2 className="text-xl font-headline font-bold mb-2 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-6 text-[10px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
             {error && <div className="px-4 py-2 bg-red-500/10 border border-red-500/20 rounded-full mb-6 text-red-400 text-[10px] font-bold uppercase tracking-widest">{error}</div>}
             <div className="flex flex-col sm:flex-row gap-3">
-              <Button onClick={() => onMediaSelect('camera')} className="h-12 px-8 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-xl shadow-xl transition-all">
-                <Camera className="mr-3 w-4 h-4" />
+              <Button onClick={() => onMediaSelect('camera')} className="h-10 px-6 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[10px] rounded-lg shadow-xl transition-all">
+                <Camera className="mr-2 w-3.5 h-3.5" />
                 START CAMERA
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-12 px-8 border-white/10 hover:bg-white/5 font-bold tracking-widest text-xs rounded-xl">
-                <Upload className="mr-3 w-4 h-4" />
+              <Button onClick={() => fileInputRef.current?.click()} variant="outline" className="h-10 px-6 border-white/10 hover:bg-white/5 font-bold tracking-widest text-[10px] rounded-lg">
+                <Upload className="mr-2 w-3.5 h-3.5" />
                 IMPORT VIDEO
               </Button>
               <input type="file" ref={fileInputRef} onChange={(e) => {
