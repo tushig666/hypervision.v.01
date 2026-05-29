@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
-import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject } from '@/engine/types';
+import { MediaSource, VFXEffect, TrackingAnchor, DetectedObject, SpatialSurface } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
@@ -57,25 +57,36 @@ export function Viewport({
   
   const requestRef = useRef<number>();
 
-  // AGGRESSIVE CONSOLE SUPPRESSION
-  // Prevents Next.js Dev Overlay from crashing on informational TFLite logs
+  // AGGRESSIVE NEURAL LOG SUPPRESSION
+  // Prevents Next.js Dev Overlay from catching informational TFLite logs as errors
   useEffect(() => {
-    const noop = () => {};
-    const originalLog = console.log;
-    const originalInfo = console.info;
-    const originalDebug = console.debug;
-    const originalWarn = console.warn;
+    const original = {
+      log: console.log,
+      info: console.info,
+      warn: console.warn,
+      error: console.error,
+      debug: console.debug,
+    };
 
-    console.log = noop;
-    console.info = noop;
-    console.debug = noop;
-    console.warn = noop;
+    const isNeuralLog = (msg: any) => {
+      if (typeof msg !== 'string') return false;
+      return (
+        msg.includes('XNNPACK') || 
+        msg.includes('TFLite') || 
+        msg.includes('INFO:') || 
+        msg.includes('Created TensorFlow') ||
+        msg.includes('delegate')
+      );
+    };
+
+    console.log = (...args) => !isNeuralLog(args[0]) && original.log.apply(console, args);
+    console.info = (...args) => !isNeuralLog(args[0]) && original.info.apply(console, args);
+    console.warn = (...args) => !isNeuralLog(args[0]) && original.warn.apply(console, args);
+    console.error = (...args) => !isNeuralLog(args[0]) && original.error.apply(console, args);
+    console.debug = (...args) => !isNeuralLog(args[0]) && original.debug.apply(console, args);
 
     return () => {
-      console.log = originalLog;
-      console.info = originalInfo;
-      console.debug = originalDebug;
-      console.warn = originalWarn;
+      Object.assign(console, original);
     };
   }, []);
 
@@ -294,24 +305,6 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
       const startTimeMs = performance.now();
       
-      // DEEP SUPPRESSION WRAPPER
-      const noop = () => {};
-      const original = {
-        log: console.log,
-        info: console.info,
-        warn: console.warn,
-        error: console.error,
-        debug: console.debug,
-        trace: console.trace,
-      };
-      
-      console.log = noop;
-      console.info = noop;
-      console.warn = noop;
-      console.error = noop;
-      console.debug = noop;
-      console.trace = noop;
-
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -322,9 +315,6 @@ export function Viewport({
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {
         // Silently consume vision loop noise
-      } finally {
-        // Restore standard log functions
-        Object.assign(console, original);
       }
       
       const latency = performance.now() - startTimeMs;
@@ -463,12 +453,12 @@ export function Viewport({
             exit={{ opacity: 0 }} 
             className="absolute inset-0 flex flex-col items-center justify-start pt-2 lg:pt-4 bg-[#0F0F11] z-40 p-6 text-center"
           >
-            <div className="w-10 h-10 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-2">
+            <div className="w-10 h-10 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-center mb-1">
               <Camera className="w-4 h-4 text-primary" />
             </div>
-            <h2 className="text-lg font-headline font-bold mb-1 tracking-tight">Studio Ready</h2>
-            <p className="text-white/40 max-w-sm mb-3 text-[9px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
-            {error && <div className="px-4 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full mb-4 text-red-400 text-[9px] font-bold uppercase tracking-widest">{error}</div>}
+            <h2 className="text-lg font-headline font-bold mb-0.5 tracking-tight">Studio Ready</h2>
+            <p className="text-white/40 max-w-sm mb-2 text-[9px] leading-relaxed">Enable your camera to begin real-time neural tracking and 3D visual effects.</p>
+            {error && <div className="px-4 py-1.5 bg-red-500/10 border border-red-500/20 rounded-full mb-2 text-red-400 text-[9px] font-bold uppercase tracking-widest">{error}</div>}
             <div className="flex flex-col sm:flex-row gap-2">
               <Button onClick={() => onMediaSelect('camera')} className="h-9 px-5 bg-primary hover:bg-primary/90 font-bold tracking-widest text-[9px] rounded-lg shadow-xl transition-all">
                 <Camera className="mr-2 w-3 h-3" />
