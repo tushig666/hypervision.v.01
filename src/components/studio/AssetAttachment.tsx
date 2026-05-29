@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useRef, useState, useMemo, useEffect } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { Box } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import { AssetMetadata } from '@/engine/assets/registry';
@@ -17,6 +17,10 @@ interface AssetAttachmentProps {
   debugMode?: boolean;
 }
 
+/**
+ * MODEL RENDERER
+ * Loads GLB assets but provides an internal fallback to prevent black screens.
+ */
 function ModelRenderer({ asset, effect, onLoadState }: { 
   asset: AssetMetadata, 
   effect: VFXEffect,
@@ -39,7 +43,7 @@ function ModelRenderer({ asset, effect, onLoadState }: {
       asset.path,
       (gltf) => {
         if (active) {
-          addLog(`[Audit] ASSET_LOAD_SUCCESS: ${asset.id}`, 'info');
+          addLog(`[AssetAudit] LOAD_SUCCESS: ${asset.id}`, 'info');
           setScene(gltf.scene);
           onLoadState(false, false);
         }
@@ -47,7 +51,7 @@ function ModelRenderer({ asset, effect, onLoadState }: {
       undefined,
       (err) => {
         if (active) {
-          addLog(`[Audit] ASSET_LOAD_ERROR: ${asset.id} | ${err}`, 'error');
+          addLog(`[AssetAudit] LOAD_ERROR: ${asset.id} | Using fallback wireframe.`, 'error');
           onLoadState(false, true);
         }
       }
@@ -77,7 +81,13 @@ function ModelRenderer({ asset, effect, onLoadState }: {
     return clone;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
-  if (!processedScene) return null;
+  // NO SILENT NULL: If scene is not ready, return a tiny indicator
+  if (!processedScene) return (
+    <Box args={[0.05, 0.05, 0.05]}>
+      <meshBasicMaterial color="#FFFFFF" wireframe />
+    </Box>
+  );
+
   return <primitive object={processedScene} />;
 }
 
@@ -95,14 +105,15 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     setHasError(error);
   };
 
-  useFrame((state) => {
+  useFrame(() => {
     if (!groupRef.current) return;
 
-    const hasData = anchorData && anchorData.confidence > 0.4;
-    const isVisible = hasData || debugMode;
-    groupRef.current.visible = !!isVisible;
+    // STABILITY FIX: Force visibility true to eliminate black screen
+    groupRef.current.visible = true;
 
-    if (hasData && anchorData) {
+    const hasTracking = anchorData && anchorData.confidence > 0.3;
+
+    if (hasTracking && anchorData) {
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
       smoothedPos.current.lerp(targetPos, 0.25);
       groupRef.current.position.copy(smoothedPos.current);
@@ -112,13 +123,19 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         smoothedRot.current.slerp(targetRot, 0.2);
         groupRef.current.quaternion.copy(smoothedRot.current);
       }
-    } else if (debugMode) {
+    } else {
+      // DEFAULT POSITION: Keep visible at origin if no tracking
       groupRef.current.position.set(0, 0, 0);
     }
   });
 
   return (
     <group ref={groupRef}>
+      {/* 
+          VISUAL FAIL-SAFE: 
+          If there's an error, a path missing, or we're loading, show a wireframe box.
+          This ensures the user ALWAYS sees where the effect is supposed to be.
+      */}
       {hasError || !asset.path ? (
         <Box args={[0.2, 0.2, 0.2]}>
           <meshBasicMaterial color={effect.params.color || "#FF0000"} wireframe />
@@ -130,9 +147,10 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
           onLoadState={handleLoadState} 
         />
       )}
+      
       {isLoading && !hasError && (
-        <Box args={[0.05, 0.05, 0.05]}>
-          <meshBasicMaterial color="#FFFFFF" wireframe />
+        <Box args={[0.1, 0.1, 0.1]}>
+          <meshBasicMaterial color="#477AFF" wireframe />
         </Box>
       )}
     </group>

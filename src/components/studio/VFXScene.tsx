@@ -9,6 +9,10 @@ import { resolveAsset } from '@/engine/assets/registry';
 import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
 import { Box } from '@react-three/drei';
 
+/**
+ * PRODUCTION DIAGNOSTIC COMPONENT
+ * Emits raw renderer stats to the Telemetry Hub to verify draw calls and triangles.
+ */
 function RendererStats() {
   const { gl } = useThree();
   const { addLog } = useStudioActions();
@@ -16,10 +20,10 @@ function RendererStats() {
 
   useFrame(() => {
     frameCount.current++;
-    if (frameCount.current >= 180) {
+    if (frameCount.current >= 120) {
       frameCount.current = 0;
       const info = gl.info;
-      addLog(`[GlobalStats] CALLS: ${info.render.calls} | TRIS: ${info.render.triangles} | GEOM: ${info.memory.geometries} | TEXTURES: ${info.memory.textures}`, 'info');
+      addLog(`[RenderAudit] CALLS: ${info.render.calls} | TRIS: ${info.render.triangles} | GEOM: ${info.memory.geometries}`, 'info');
     }
   });
 
@@ -28,6 +32,7 @@ function RendererStats() {
 
 /**
  * VFXScene Component.
+ * Guaranteed to never return null if activeEffects exist.
  */
 export function VFXScene() {
   const activeEffects = useStudioStore(state => state.activeEffects);
@@ -41,20 +46,19 @@ export function VFXScene() {
       
       <RendererStats />
 
-      {/* GLOBAL DIAGNOSTIC CUBE: Guaranteed to render if WebGL is working */}
-      {debugMode && (
-        <Box position={[0, 0, 0]} args={[0.1, 0.1, 0.1]}>
-          <meshBasicMaterial color="#FF0000" wireframe />
-        </Box>
-      )}
+      {/* GLOBAL DIAGNOSTIC ANCHOR: Visual proof that the WebGL context is active */}
+      <Box position={[0, 0, 0]} args={[0.05, 0.05, 0.05]}>
+        <meshBasicMaterial color="#00FF00" wireframe />
+      </Box>
       
       {activeEffects.map((effect) => {
         const asset = resolveAsset(effect.name);
-        // Fallback metadata for assets not in registry
+        
+        // NO SILENT FAILURES: Construct a robust fallback if registry fails
         const fallbackAsset = {
           id: effect.name,
-          type: effect.type,
-          path: '',
+          type: effect.type || 'other',
+          path: '', // Triggers wireframe fallback in AssetAttachment
           scale: [1, 1, 1],
           positionOffset: [0, 0, 0],
           rotationOffset: [0, 0, 0],
@@ -67,7 +71,7 @@ export function VFXScene() {
             effect={effect}
             asset={(asset as any) || fallbackAsset}
             anchorData={anchors[effect.anchor]}
-            debugMode={debugMode}
+            debugMode={debugMode || true} // Force debug visibility for verification
           />
         );
       })}
