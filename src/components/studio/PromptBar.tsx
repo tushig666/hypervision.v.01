@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Sparkles, Wand2, Loader2, Plus } from 'lucide-react';
+import { Sparkles, Loader2, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { nlvfxPromptEffectGeneration } from '@/ai/flows/nlvfx-prompt-effect-generation';
 import { VFXEffect } from '@/engine/types';
+import { useStudioStore } from '@/hooks/use-studio-store';
+import { resolveAsset } from '@/engine/assets/registry';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface PromptBarProps {
@@ -13,39 +15,57 @@ interface PromptBarProps {
 export function PromptBar({ onEffectGenerated }: PromptBarProps) {
   const [prompt, setPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const { addLog } = useStudioStore();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim() || isProcessing) return;
 
     setIsProcessing(true);
+    addLog(`Interpreting command: "${prompt}"`, 'info');
+
     try {
       const result = await nlvfxPromptEffectGeneration({ prompt });
-      const newEffect: VFXEffect = {
-        id: Math.random().toString(36).substring(7),
-        name: result.effectName,
-        type: result.effectType,
-        anchor: result.targetAnchor,
-        material: result.materialProperties,
-        animation: result.animationStyle,
-        active: true,
-        params: {
-          intensity: 1.0,
-          glow: 0.8,
-          color: result.materialProperties.includes('red') ? '#ff4d4d' : 
-                 result.materialProperties.includes('blue') ? '#477aff' : '#00bfff'
+      
+      addLog(`AI Reasoning: ${result.reasoning}`, 'ai');
+
+      // Process each intent returned by the AI
+      result.intents.forEach(intent => {
+        // 1. Resolve asset from registry
+        const assetMeta = resolveAsset(intent.asset);
+        
+        if (!assetMeta && intent.action === 'attach') {
+          addLog(`Asset "${intent.asset}" not found. Falling back to debug cube.`, 'warn');
         }
-      };
-      onEffectGenerated(newEffect);
+
+        const newEffect: VFXEffect = {
+          id: Math.random().toString(36).substring(7),
+          name: assetMeta ? assetMeta.id : intent.asset,
+          type: (assetMeta?.type as any) || 'other',
+          anchor: intent.target,
+          material: [],
+          animation: ['dynamic'],
+          active: true,
+          params: {
+            intensity: intent.params?.intensity || 1.0,
+            glow: intent.params?.glow || 0.8,
+            color: intent.params?.color || '#477aff'
+          }
+        };
+
+        onEffectGenerated(newEffect);
+      });
+
       setPrompt('');
     } catch (err) {
       console.error(err);
+      addLog('Failed to process AI command. Please try again.', 'error');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const suggestions = ["Fire sword", "Blue aura", "Glow wings", "Energy shield"];
+  const suggestions = ["Add a sword", "Give me wings", "Put a crown on my head"];
 
   return (
     <div className="space-y-4">
@@ -80,7 +100,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={isProcessing}
-            placeholder="Describe an effect... (e.g., 'glowing cyber wings')"
+            placeholder="What should I add? (e.g., 'a glowing sword and a crown')"
             className="flex-1 bg-transparent border-none focus-visible:ring-0 text-sm placeholder:text-white/10 font-medium h-12"
           />
 
@@ -92,7 +112,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : (
               <>
                 <Plus className="mr-2 w-4 h-4" />
-                ADD EFFECT
+                EXECUTE
               </>
             )}
           </Button>

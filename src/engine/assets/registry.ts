@@ -1,4 +1,3 @@
-
 /**
  * @fileOverview Centralized Asset Registry for 3D Models and VFX.
  * Defines metadata, anchor offsets, and paths for all support effects.
@@ -46,13 +45,18 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
 
 /**
  * Resolves a prompt keyword to a registry asset.
- * In a future phase, this would be handled by Gemini, 
- * but for Phase 3 we use a direct mapping.
+ * Logic is fuzzy-mapped to handle AI-suggested variations.
  */
-export function resolveAsset(effectName: string): AssetMetadata | null {
-  const name = effectName.toLowerCase();
-  if (name.includes('sword') || name.includes('blade')) return ASSET_REGISTRY.sword;
-  if (name.includes('shield')) return ASSET_REGISTRY.shield;
-  if (name.includes('crown')) return ASSET_REGISTRY.crown;
+export function resolveAsset(assetKey: string): AssetMetadata | null {
+  const key = assetKey.toLowerCase();
+  
+  // Direct match
+  if (ASSET_REGISTRY[key]) return ASSET_REGISTRY[key];
+  
+  // Fuzzy variations
+  if (key.includes('sword') || key.includes('blade') || key.includes('saber')) return ASSET_REGISTRY.sword;
+  if (key.includes('shield') || key.includes('buckler')) return ASSET_REGISTRY.shield;
+  if (key.includes('crown') || key.includes('tiara') || key.includes('helmet')) return ASSET_REGISTRY.crown;
+  
   return null;
 }

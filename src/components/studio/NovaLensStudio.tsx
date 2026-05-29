@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Viewport } from './Viewport';
 import { Sidebar } from './Sidebar';
 import { PromptBar } from './PromptBar';
+import { Console } from './Console';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import { 
   Sparkles, 
@@ -11,7 +12,8 @@ import {
   Play, 
   Square,
   Activity,
-  Cpu
+  Cpu,
+  Terminal as TerminalIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -20,6 +22,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 export default function NovaLensStudio() {
   const { 
     state, 
+    logs,
     addEffect, 
     removeEffect, 
     updateEffectParams, 
@@ -29,6 +32,7 @@ export default function NovaLensStudio() {
   } = useStudioStore();
   
   const [showInspector, setShowInspector] = useState(true);
+  const [showConsole, setShowConsole] = useState(false);
 
   return (
     <TooltipProvider>
@@ -43,7 +47,7 @@ export default function NovaLensStudio() {
               </div>
               <div className="flex flex-col">
                 <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">NovaLens AI</span>
-                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">VFX Pro Studio</span>
+                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 4 Command Hub</span>
               </div>
             </div>
 
@@ -57,18 +61,26 @@ export default function NovaLensStudio() {
             <div className="hidden lg:flex items-center gap-8 px-6 py-2 bg-white/5 rounded-2xl border border-white/5 text-[9px] font-bold uppercase tracking-widest">
               <div className="flex items-center gap-3">
                 <div className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                <span className="text-white/40">Sync:</span>
-                <span className="text-white/80">98.2%</span>
+                <span className="text-white/40">Neural Sync:</span>
+                <span className="text-white/80">Active</span>
               </div>
               <div className="w-px h-4 bg-white/10" />
               <div className="flex items-center gap-3">
                 <Cpu className="w-3 h-3 text-primary" />
-                <span className="text-white/40">Frame:</span>
-                <span className="text-white/80">{state.performance.fps}ms</span>
+                <span className="text-white/40">Latency:</span>
+                <span className="text-white/80">{state.performance.latency}ms</span>
               </div>
             </div>
 
             <div className="flex items-center gap-4">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                onClick={() => setShowConsole(!showConsole)}
+                className={`w-11 h-11 border border-white/5 transition-all rounded-xl ${showConsole ? 'bg-white/10 text-secondary' : 'text-white/40 hover:bg-white/5'}`}
+              >
+                <TerminalIcon className="w-5 h-5" />
+              </Button>
               <Button 
                 variant="ghost" 
                 size="icon" 
@@ -114,6 +126,21 @@ export default function NovaLensStudio() {
             </div>
           </section>
 
+          {/* LEFT CONSOLE PANEL */}
+          <AnimatePresence>
+            {showConsole && (
+              <motion.aside 
+                initial={{ x: -400, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: -400, opacity: 0 }}
+                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                className="absolute left-0 top-0 bottom-0 w-80 border-r border-white/[0.05] bg-[#0F0F11]/95 backdrop-blur-3xl flex flex-col z-[60]"
+              >
+                <Console logs={logs} />
+              </motion.aside>
+            )}
+          </AnimatePresence>
+
           {/* RIGHT CONTROL PANEL */}
           <AnimatePresence>
             {showInspector && (
@@ -137,7 +164,7 @@ export default function NovaLensStudio() {
         {/* SYSTEM STATUS BAR */}
         <footer className="h-12 px-10 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.3em] z-[100]">
           <div className="flex items-center gap-6">
-            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Tracking Core Active</span>
+            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Neural Core: V4.0.0</span>
             <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
             <span>Active Buffers: {state.activeEffects.length}</span>
           </div>
