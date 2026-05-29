@@ -14,7 +14,7 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Canonical Supabase mirror for pmndrs market assets - most stable for fetch/CORS
+// Canonical Supabase mirror for pmndrs market assets - optimized for Three.js delivery
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {

@@ -24,8 +24,8 @@ class ModelErrorBoundary extends React.Component<{ children: React.ReactNode, fa
   }
   static getDerivedStateFromError() { return { hasError: true }; }
   componentDidCatch(error: any) {
-    // Silence common fetch/loading errors from the dev overlay
-    console.warn('[VFXEngine] Asset failed to load, falling back to debug wireframe.');
+    // Silence common fetch/loading errors from bubbling to NextJS fatal overlay
+    console.warn('[VFXEngine] Asset failed to load, falling back to wireframe fallback.');
   }
   render() {
     if (this.state.hasError) return this.props.fallback;
@@ -87,7 +87,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const hasData = anchorData && anchorData.confidence > 0.4;
     let targetVisibility = hasData ? 1 : 0;
     
-    // FRUSTUM CHECK (DIRECT OBSERVATION)
+    // FRUSTUM CHECK
     const frustum = new THREE.Frustum();
     const matrix = new THREE.Matrix4().multiplyMatrices(stateContext.camera.projectionMatrix, stateContext.camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
@@ -115,7 +115,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const now = Date.now();
     if (now - lastLogTime.current > 3000 && hasData) {
       const pos = groupRef.current.position;
-      const rot = groupRef.current.rotation;
       addLog(`[Telemetry] ${effect.name} | Pos: (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) | Frustum: ${inFrustum} | Visible: ${groupRef.current.visible}`, 'info');
       lastLogTime.current = now;
     }

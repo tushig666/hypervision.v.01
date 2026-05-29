@@ -12,14 +12,18 @@ if (typeof window !== 'undefined') {
   const originalLog = console.log;
 
   const isSuppressedMessage = (args: any[]) => {
-    const combined = args.map(arg => String(arg).toLowerCase()).join(' ');
-    return combined.includes('xnnpack') || 
-           combined.includes('tflite') || 
-           combined.includes('delegate') || 
-           combined.includes('failed to fetch') ||
-           combined.includes('could not load') ||
-           combined.includes('403') ||
-           combined.includes('404');
+    return args.some(arg => {
+      const msg = String(arg).toLowerCase();
+      return msg.includes('xnnpack') || 
+             msg.includes('tflite') || 
+             msg.includes('delegate') || 
+             msg.includes('fetch') ||
+             msg.includes('load') ||
+             msg.includes('403') ||
+             msg.includes('404') ||
+             msg.includes('gltf') ||
+             msg.includes('error loading');
+    });
   };
 
   console.error = (...args) => isSuppressedMessage(args) ? null : originalError.apply(console, args);
@@ -120,7 +124,7 @@ export function Viewport({
           outputFacialTransformationMatrixes: true
         }).then(setFaceLandmarker).catch(() => {});
 
-        // Low Priority Vision (CPU to free up WebGL contexts)
+        // Low Priority Vision (CPU)
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
@@ -164,7 +168,6 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    // THROTTLED DIAGNOSTIC LOGGING
     if (timestamp - lastLogTime.current > 3000) {
       const handCount = handResults?.landmarks?.length || 0;
       const faceCount = faceResults?.faceLandmarks?.length || 0;
@@ -180,7 +183,7 @@ export function Viewport({
         debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
       }
       if (poseCount > 0) {
-        const lm = poseResults!.landmarks[0][11]; // Left shoulder
+        const lm = poseResults!.landmarks[0][11];
         debugMsg += ` | Pose L-Shldr: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)}, ${lm.z.toFixed(2)})`;
       }
       addLog(debugMsg, 'info');
