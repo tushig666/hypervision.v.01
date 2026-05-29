@@ -1,3 +1,4 @@
+
 export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'other';
 
 export interface TrackingAnchor {
@@ -6,6 +7,8 @@ export interface TrackingAnchor {
   z: number;
   confidence: number;
   lastUpdate: number;
+  handedness?: 'Left' | 'Right';
+  type: string;
 }
 
 export interface VFXEffect {

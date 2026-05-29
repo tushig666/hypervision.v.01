@@ -1,6 +1,7 @@
+
 "use client";
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { Camera, Upload, Play, Loader2, AlertCircle, X, Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
@@ -8,6 +9,8 @@ import { PerspectiveCamera, Environment, Stats } from '@react-three/drei';
 import { VFXScene } from './VFXScene';
 import { MediaSource, VFXEffect, TrackingAnchor } from '@/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useStudioStore } from '@/hooks/use-studio-store';
+import { FilesetResolver, HandLandmarker, HandLandmarkerResult } from '@mediapipe/tasks-vision';
 
 interface ViewportProps {
   mediaSource: MediaSource;
@@ -29,35 +32,130 @@ export function Viewport({
   onToggleDebug
 }: ViewportProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { setAnchors, updatePerformance } = useStudioStore();
+  
   const [isInitializing, setIsInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [handLandmarker, setHandLandmarker] = useState<HandLandmarker | null>(null);
+  const requestRef = useRef<number>();
+
+  // Initialize MediaPipe
+  useEffect(() => {
+    const initMediaPipe = async () => {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const landmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numHands: 2
+      });
+      setHandLandmarker(landmarker);
+    };
+    initMediaPipe();
+  }, []);
+
+  const detect = useCallback(() => {
+    if (videoRef.current && handLandmarker && videoRef.current.readyState >= 2) {
+      const startTimeMs = performance.now();
+      const results = handLandmarker.detectForVideo(videoRef.current, startTimeMs);
+      processResults(results);
+      
+      const latency = performance.now() - startTimeMs;
+      updatePerformance({ latency: Math.round(latency), fps: 60 });
+    }
+    requestRef.current = requestAnimationFrame(detect);
+  }, [handLandmarker, updatePerformance]);
+
+  const processResults = (results: HandLandmarkerResult) => {
+    const newAnchors: Record<string, TrackingAnchor> = {};
+    const timestamp = Date.now();
+
+    if (results.landmarks && results.landmarks.length > 0) {
+      results.landmarks.forEach((landmarks, index) => {
+        const handedness = results.handedness[index]?.[0]?.categoryName as 'Left' | 'Right';
+        const prefix = handedness.toLowerCase();
+        const confidence = results.handedness[index]?.[0]?.score || 0;
+
+        // Map landmarks to Three.js coordinate space
+        // MediaPipe 0..1 -> Three.js -range..range
+        const mapLandmark = (lm: any) => ({
+          x: (lm.x - 0.5) * -10, // Mirror and scale
+          y: (lm.y - 0.5) * -6,
+          z: lm.z * -5
+        });
+
+        const wrist = mapLandmark(landmarks[0]);
+        const indexTip = mapLandmark(landmarks[8]);
+        const thumbTip = mapLandmark(landmarks[4]);
+
+        newAnchors[`${prefix}_wrist`] = { ...wrist, confidence, lastUpdate: timestamp, handedness, type: 'wrist' };
+        newAnchors[`${prefix}_index`] = { ...indexTip, confidence, lastUpdate: timestamp, handedness, type: 'fingers' };
+        newAnchors[`${prefix}_hand`] = { ...wrist, confidence, lastUpdate: timestamp, handedness, type: 'hand' };
+        
+        // Default generic anchor
+        newAnchors['hand'] = newAnchors[`${prefix}_hand`];
+      });
+    }
+
+    setAnchors(newAnchors);
+    drawDebug(results);
+  };
+
+  const drawDebug = (results: HandLandmarkerResult) => {
+    if (!canvasRef.current || !videoRef.current || !debugMode) return;
+    const ctx = canvasRef.current.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    
+    if (results.landmarks) {
+      ctx.strokeStyle = '#477AFF';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = '#477AFF';
+
+      results.landmarks.forEach(landmarks => {
+        landmarks.forEach(lm => {
+          const x = lm.x * canvasRef.current!.width;
+          const y = lm.y * canvasRef.current!.height;
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      });
+    }
+  };
 
   useEffect(() => {
     if (mediaSource === 'camera') {
       startCamera();
-    } else if (!mediaSource) {
+      requestRef.current = requestAnimationFrame(detect);
+    } else {
       stopCamera();
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
     }
-  }, [mediaSource]);
+    return () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    };
+  }, [mediaSource, detect]);
 
   const startCamera = async () => {
     setIsInitializing(true);
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { 
-          width: { ideal: 1280 }, 
-          height: { ideal: 720 },
-          frameRate: { ideal: 60 } 
-        } 
+        video: { width: 1280, height: 720 } 
       });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
     } catch (err: any) {
-      console.error(err);
       setError('Neural sensor offline. Please check permissions.');
       onMediaSelect(null);
     } finally {
@@ -73,26 +171,24 @@ export function Viewport({
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      onMediaSelect('file', url);
-    }
-  };
-
   return (
     <div className="relative w-full h-full bg-[#050508] rounded-3xl overflow-hidden border border-white/[0.05] shadow-2xl">
-      
-      {/* 3D RENDERING LAYER - Higher priority and matched FOV */}
+      {/* 3D RENDERING LAYER */}
       <div className="absolute inset-0 z-30 pointer-events-none">
         <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
           <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
           <VFXScene effects={activeEffects} anchors={anchors} debugMode={debugMode} />
           <Environment preset="night" />
-          {debugMode && <Stats className="!top-2 !left-2" />}
         </Canvas>
       </div>
+
+      {/* VISION DEBUG OVERLAY */}
+      <canvas 
+        ref={canvasRef}
+        width={1280}
+        height={720}
+        className={`absolute inset-0 w-full h-full z-20 pointer-events-none transition-opacity duration-300 ${debugMode ? 'opacity-100' : 'opacity-0'}`}
+      />
 
       {/* VIDEO BACKGROUND LAYER */}
       <video 
@@ -105,7 +201,6 @@ export function Viewport({
         className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${mediaSource ? 'opacity-80' : 'opacity-0'}`}
       />
       
-      {/* HUD OVERLAY */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none z-10" />
 
       {/* VIEWPORT CONTROLS */}
@@ -149,9 +244,9 @@ export function Viewport({
               <Camera className="w-8 h-8 text-primary" />
             </div>
             
-            <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Studio Initialized</h2>
+            <h2 className="text-3xl font-headline font-bold mb-4 tracking-tight">Studio Ready</h2>
             <p className="text-white/40 max-w-sm mb-12 text-sm leading-relaxed">
-              Enable your camera or upload a cinematic sequence to begin injecting AI visual effects.
+              Enable your camera to begin real-time hand tracking and AI visual effects.
             </p>
             
             {error && (
@@ -167,7 +262,7 @@ export function Viewport({
                 className="h-14 px-10 bg-primary hover:bg-primary/90 font-bold tracking-widest text-xs rounded-2xl shadow-xl transition-all"
               >
                 <Camera className="mr-3 w-5 h-5" />
-                START SENSOR
+                START CAMERA
               </Button>
               
               <Button 
@@ -181,7 +276,10 @@ export function Viewport({
               <input 
                 type="file" 
                 ref={fileInputRef} 
-                onChange={handleFileUpload} 
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onMediaSelect('file', URL.createObjectURL(file));
+                }} 
                 accept="video/*" 
                 className="hidden" 
               />
@@ -200,7 +298,7 @@ export function Viewport({
             className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/80 backdrop-blur-xl"
           >
             <Loader2 className="w-10 h-10 text-primary animate-spin" />
-            <span className="mt-6 text-[10px] font-bold tracking-[0.3em] uppercase text-white/60">Calibrating Optics</span>
+            <span className="mt-6 text-[10px] font-bold tracking-[0.3em] uppercase text-white/60">Initializing Neural Core</span>
           </motion.div>
         )}
       </AnimatePresence>

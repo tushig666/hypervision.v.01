@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useMemo, useRef } from 'react';
@@ -16,17 +17,21 @@ function EffectItem({ effect, anchorData, debugMode }: { effect: VFXEffect, anch
   const meshRef = useRef<THREE.Mesh>(null);
   const groupRef = useRef<THREE.Group>(null);
 
-  // Fallback to origin if tracking is lost
+  // Fallback if tracking is lost
   const targetPos = useMemo(() => {
     if (anchorData) return new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-    return new THREE.Vector3(0, 0, 0);
+    return null;
   }, [anchorData]);
 
   useFrame((state) => {
     if (!groupRef.current) return;
     
-    // Smoothly interpolate to anchor position
-    groupRef.current.position.lerp(targetPos, 0.2);
+    if (targetPos) {
+      groupRef.current.position.lerp(targetPos, 0.3);
+      groupRef.current.visible = true;
+    } else {
+      groupRef.current.visible = false;
+    }
 
     if (meshRef.current) {
       const t = state.clock.getElapsedTime();
@@ -48,14 +53,6 @@ function EffectItem({ effect, anchorData, debugMode }: { effect: VFXEffect, anch
 
   return (
     <group ref={groupRef}>
-      {/* DEBUG ANCHOR VISUALIZATION */}
-      {debugMode && (
-        <mesh>
-          <sphereGeometry args={[0.05, 8, 8]} />
-          <meshBasicMaterial color="#ff00ff" />
-        </mesh>
-      )}
-
       {/* CORE VFX MAPPING */}
       <Float speed={2} rotationIntensity={0.5} floatIntensity={0.5}>
         <group ref={meshRef}>
@@ -107,11 +104,9 @@ function EffectItem({ effect, anchorData, debugMode }: { effect: VFXEffect, anch
 
           {effect.type === 'wings' && (
             <group scale={1.2}>
-              {/* Left Wing */}
               <Box args={[1.5, 0.6, 0.05]} position={[-0.9, 0, -0.1]} rotation={[0, 0.4, 0.2]}>
                 <MeshDistortMaterial color={color} speed={3} distort={0.5} transparent opacity={0.5} emissive={color} emissiveIntensity={emissiveIntensity} />
               </Box>
-              {/* Right Wing */}
               <Box args={[1.5, 0.6, 0.05]} position={[0.9, 0, -0.1]} rotation={[0, -0.4, -0.2]}>
                 <MeshDistortMaterial color={color} speed={3} distort={0.5} transparent opacity={0.5} emissive={color} emissiveIntensity={emissiveIntensity} />
               </Box>
@@ -131,14 +126,21 @@ export function VFXScene({ effects, anchors, debugMode }: VFXSceneProps) {
       <ambientLight intensity={0.5} />
       <pointLight position={[10, 10, 10]} intensity={1} />
       
-      {effects.filter(e => e.active).map((effect) => (
-        <EffectItem 
-          key={effect.id} 
-          effect={effect} 
-          anchorData={anchors[effect.anchor.toLowerCase()]} 
-          debugMode={debugMode}
-        />
-      ))}
+      {effects.filter(e => e.active).map((effect) => {
+        // Resolve anchor: Check for specific 'right_wrist' or 'left_wrist' or fallback to 'hand'
+        const targetAnchor = anchors[`right_${effect.anchor.toLowerCase()}`] || 
+                             anchors[`left_${effect.anchor.toLowerCase()}`] || 
+                             anchors[effect.anchor.toLowerCase()];
+        
+        return (
+          <EffectItem 
+            key={effect.id} 
+            effect={effect} 
+            anchorData={targetAnchor} 
+            debugMode={debugMode}
+          />
+        );
+      })}
     </>
   );
 }
