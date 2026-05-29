@@ -25,14 +25,15 @@ import {
 } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
 
-// GLOBAL NEURAL LOG FILTER
-// MediaPipe WASM writes "INFO" and "XNNPACK" status to stderr. 
-// We intercept and silence these specific strings before they reach the dev-overlay.
+/**
+ * GLOBAL NEURAL LOG FILTER
+ * High-performance interception to prevent TFLite informational logs 
+ * from triggering the Next.js development error overlay.
+ */
 if (typeof window !== 'undefined') {
   const originalError = console.error;
   const originalLog = console.log;
   const originalInfo = console.info;
-  const originalDebug = console.debug;
 
   const isNeuralNoise = (msg: any) => {
     if (typeof msg !== 'string') return false;
@@ -50,10 +51,6 @@ if (typeof window !== 'undefined') {
   console.info = (...args) => {
     if (isNeuralNoise(args[0])) return;
     originalInfo.apply(console, args);
-  };
-  console.debug = (...args) => {
-    if (isNeuralNoise(args[0])) return;
-    originalDebug.apply(console, args);
   };
 }
 
@@ -126,7 +123,7 @@ export function Viewport({
           outputFacialTransformationMatrixes: true
         }).then(setFaceLandmarker).catch(() => {});
 
-        // Medium/Low Priority: Objects/Segmentation (CPU to avoid WebGL context limits)
+        // Object Detection and Segmentation (CPU to avoid WebGL context limits)
         ObjectDetector.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/metadata/1/efficientdet_lite0.task",
@@ -170,13 +167,11 @@ export function Viewport({
       z: (lm.z || 0) * -2
     });
 
-    // DIAGNOSTIC LOGGING (Throttled to every 3 seconds)
+    // Throttled Diagnostic Logging
     if (timestamp - lastLogTime.current > 3000) {
       const handCount = handResults?.landmarks?.length || 0;
       const faceCount = faceResults?.faceLandmarks?.length || 0;
-      const poseCount = poseResults?.landmarks?.length || 0;
-
-      let debugMsg = `Telemetry: Hands: ${handCount}, Faces: ${faceCount}, Poses: ${poseCount}`;
+      let debugMsg = `Telemetry: Hands: ${handCount}, Faces: ${faceCount}`;
       
       if (handCount > 0) {
         const lm = handResults!.landmarks[0][0];
@@ -186,7 +181,6 @@ export function Viewport({
         const lm = faceResults!.faceLandmarks[0][1];
         debugMsg += ` | Face Nose: (${lm.x.toFixed(2)}, ${lm.y.toFixed(2)})`;
       }
-
       addLog(debugMsg, 'info');
       lastLogTime.current = timestamp;
     }
@@ -284,13 +278,6 @@ export function Viewport({
     if (videoRef.current && videoRef.current.readyState === 4) {
       const startTimeMs = performance.now();
       
-      // Temporary log suppression during inference
-      const log = console.log;
-      const info = console.info;
-      const error = console.error;
-      const debug = console.debug;
-      console.log = console.info = console.error = console.debug = () => {};
-
       try {
         const handResults = handLandmarker?.detectForVideo(videoRef.current, startTimeMs);
         const poseResults = poseLandmarker?.detectForVideo(videoRef.current, startTimeMs);
@@ -301,12 +288,6 @@ export function Viewport({
         processResults(handResults, poseResults, faceResults, objectResults, segmentResults);
       } catch (err) {}
       
-      // Restore console
-      console.log = log;
-      console.info = info;
-      console.error = error;
-      console.debug = debug;
-
       updatePerformance({ latency: Math.round(performance.now() - startTimeMs), fps: 60 });
     }
     requestRef.current = requestAnimationFrame(detect);

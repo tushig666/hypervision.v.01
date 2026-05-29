@@ -16,10 +16,20 @@ interface AssetAttachmentProps {
   debugMode?: boolean;
 }
 
+// Resilient Error Boundary for 3D Models
+class ModelErrorBoundary extends React.Component<{ children: React.ReactNode, fallback: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
+
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
-  const [loadError, setLoadError] = useState(false);
-  const { addLog } = useStudioStore();
-  
   const { scene } = useGLTF(asset.path);
 
   const clonedScene = useMemo(() => {
@@ -42,21 +52,13 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
         }
       });
       
-      // RUNTIME AUDIT: MESH COMPLEXITY
       console.debug(`[Audit] Asset ${asset.id} loaded. Sub-mesh count: ${meshCount}`);
       return clone;
     }
     return null;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
-  if (loadError || !clonedScene) {
-    return (
-      <Box args={[0.2, 0.2, 0.2]}>
-        <meshBasicMaterial color={effect.params.color} wireframe />
-      </Box>
-    );
-  }
-
+  if (!clonedScene) return null;
   return <primitive object={clonedScene} />;
 }
 
@@ -75,13 +77,13 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const hasData = anchorData && anchorData.confidence > 0.4;
     let targetVisibility = hasData ? 1 : 0;
     
-    // RUNTIME AUDIT: FRUSTUM CHECK
+    // FRUSTUM CHECK
     const frustum = new THREE.Frustum();
     const matrix = new THREE.Matrix4().multiplyMatrices(stateContext.camera.projectionMatrix, stateContext.camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix);
     const inFrustum = frustum.containsPoint(groupRef.current.position);
 
-    // SPATIAL OCCLUSION ENGINE
+    // DEPTH MAPPING OCCLUSION
     if (hasData && anchorData && state.depthMap) {
       const screenPos = smoothedPos.clone().project(stateContext.camera);
       const x = Math.floor((screenPos.x * 0.5 + 0.5) * 256);
@@ -109,7 +111,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
       }
     }
 
-    // THROTTLED RUNTIME AUDIT LOGGING
     const now = Date.now();
     if (now - lastLogTime.current > 3000 && hasData) {
       const pos = groupRef.current.position;
@@ -118,11 +119,19 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     }
   });
 
+  const debugFallback = (
+    <Box args={[0.2, 0.2, 0.2]}>
+      <meshBasicMaterial color={effect.params.color} wireframe />
+    </Box>
+  );
+
   return (
     <group ref={groupRef}>
-      <Suspense fallback={<Box args={[0.1, 0.1, 0.1]}><meshBasicMaterial color={effect.params.color} wireframe /></Box>}>
-        <ModelRenderer asset={asset} effect={effect} />
-      </Suspense>
+      <ModelErrorBoundary fallback={debugFallback}>
+        <Suspense fallback={debugFallback}>
+          <ModelRenderer asset={asset} effect={effect} />
+        </Suspense>
+      </ModelErrorBoundary>
       {debugMode && <primitive object={new THREE.AxesHelper(0.3)} />}
       <pointLight intensity={effect.params.intensity * 2} color={effect.params.color} distance={3} />
     </group>
