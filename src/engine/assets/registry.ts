@@ -2,7 +2,6 @@
 /**
  * @fileOverview Production-Grade Asset Registry.
  * Maps high-level concepts to 3D assets and environmental VFX.
- * Using verified Supabase mirror of pmndrs market-assets.
  */
 
 export interface AssetMetadata {
@@ -15,8 +14,8 @@ export interface AssetMetadata {
   anchor: string;
 }
 
-// Canonical Supabase Storage Mirror for pmndrs market assets
-const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
+// Using a more reliable DigitalOcean mirror for pmndrs market assets
+const BASE_URL = 'https://market-assets.fra1.cdn.digitaloceanspaces.com/market-assets/models';
 
 export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   'sword': {
