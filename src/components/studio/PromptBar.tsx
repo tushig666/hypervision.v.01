@@ -1,4 +1,6 @@
 
+"use client";
+
 import React, { useState } from 'react';
 import { Sparkles, Loader2, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -23,46 +25,55 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
     if (!prompt.trim() || isProcessing) return;
 
     setIsProcessing(true);
-    addLog?.(`Interpreting command: "${prompt}"`, 'info');
+    addLog?.(`Decoding intent: "${prompt}"`, 'info');
 
     try {
       const result = await nlvfxPromptEffectGeneration({ prompt });
       
-      addLog?.(`AI Reasoning: ${result.reasoning}`, 'ai');
+      addLog?.(`AI Reason: ${result.reasoning}`, 'ai');
 
       result.intents.forEach(intent => {
-        // SEMANTIC LAYER RESOLUTION
+        // RESOLVE SEMANTIC LAYER
         const assetMeta = resolveAsset(intent.asset);
         
         const newEffect: VFXEffect = {
           id: Math.random().toString(36).substring(7),
           name: assetMeta.id,
           type: (assetMeta.type as any) || 'other',
-          anchor: intent.target,
+          anchor: intent.target === 'left_hand' ? 'left_hand' : 
+                  intent.target === 'right_hand' ? 'right_hand' : 
+                  intent.target === 'hand' ? 'right_hand' : intent.target,
           material: [],
           animation: ['dynamic'],
-          active: true,
+          active: intent.action !== 'remove',
           params: {
-            intensity: intent.params?.intensity || 1.0,
-            glow: intent.params?.glow || 0.8,
-            color: intent.params?.color || '#477aff'
+            intensity: intent.intensity || 1.0,
+            glow: 0.8,
+            color: intent.style?.toLowerCase().includes('red') ? '#ff4d4d' : 
+                   intent.style?.toLowerCase().includes('gold') ? '#ffde4d' : '#477aff',
+            scale: 1.0
           },
           procedural: assetMeta.procedural
         };
 
-        onEffectGenerated(newEffect);
+        if (intent.action === 'remove') {
+          // Future logic for state-based removal
+          addLog?.(`Removal intent for: ${intent.asset}`, 'warn');
+        } else {
+          onEffectGenerated(newEffect);
+        }
       });
 
       setPrompt('');
     } catch (err) {
       console.error(err);
-      addLog?.('Failed to process AI command. Using emergency fallback.', 'error');
+      addLog?.('Intent resolution failed.', 'error');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const suggestions = ["Add a glowing crown", "Give me plasma wings", "Attach a neon sword"];
+  const suggestions = ["Add a crown on my head", "Put a cigarette in my hand", "Spawn wings on my back"];
 
   return (
     <div className="space-y-4">
@@ -87,7 +98,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
       </AnimatePresence>
 
       <form onSubmit={handleSubmit} className="relative group w-full">
-        <div className="relative bg-[#0F0F11]/80 backdrop-blur-3xl p-2 rounded-2xl flex items-center border border-white/[0.08] shadow-2xl focus-within:border-primary/50 transition-all duration-500">
+        <div className="relative glass-panel p-2 rounded-2xl flex items-center border border-white/[0.08] shadow-2xl focus-within:border-primary/50 transition-all duration-500">
           <div className="flex items-center gap-4 px-4 text-white/20">
             <Sparkles className="w-5 h-5" />
             <div className="w-px h-6 bg-white/10" />
@@ -97,7 +108,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={isProcessing}
-            placeholder="Try: 'a crown and a sword'"
+            placeholder="Intent: 'add a crown'"
             className="flex-1 bg-transparent border-none focus-visible:ring-0 text-sm placeholder:text-white/10 font-medium h-12"
           />
 
@@ -109,7 +120,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : (
               <>
                 <Plus className="mr-2 w-4 h-4" />
-                EXECUTE
+                SEND INTENT
               </>
             )}
           </Button>
