@@ -1,8 +1,8 @@
-
 'use server';
 /**
  * @fileOverview NovaLens AI Semantic Intent Generator.
  * Translates natural language into normalized spatial intents.
+ * Hardened with heuristic fallbacks for API quota resilience.
  */
 
 import { ai } from '@/ai/genkit';
@@ -46,8 +46,66 @@ Input:
 {{{prompt}}}`,
 });
 
+/**
+ * Heuristic Fallback Parser.
+ * Used when GenAI quota is exhausted or service is unavailable.
+ */
+function heuristicIntentParser(prompt: string): z.infer<typeof NLVFXCommandOutputSchema> {
+  const p = prompt.toLowerCase();
+  
+  // Basic asset detection
+  let asset = "default";
+  let category: any = "effect";
+  let target: any = "world";
+
+  if (p.includes('crown')) { asset = 'crown'; category = 'headwear'; target = 'head'; }
+  else if (p.includes('wing')) { asset = 'wings'; category = 'body'; target = 'back'; }
+  else if (p.includes('sword') || p.includes('blade')) { asset = 'sword'; category = 'weapon'; target = 'hand'; }
+  else if (p.includes('shield')) { asset = 'shield'; category = 'accessory'; target = 'hand'; }
+  else if (p.includes('cigarette')) { asset = 'cigarette'; category = 'accessory'; target = 'hand'; }
+  else if (p.includes('portal')) { asset = 'portal'; category = 'effect'; target = 'world'; }
+
+  // Basic action detection
+  let action: any = "attach";
+  if (p.includes('remove') || p.includes('delete') || p.includes('clear') || p.includes('take off')) {
+    action = 'remove';
+  } else if (p.includes('spawn') || p.includes('create')) {
+    action = 'spawn';
+  }
+
+  // Style detection
+  let style = "neon";
+  if (p.includes('gold')) style = 'gold';
+  if (p.includes('red')) style = 'plasma';
+  if (p.includes('realistic')) style = 'realistic';
+
+  return {
+    intents: [{
+      action,
+      asset,
+      category,
+      target,
+      intensity: 0.8,
+      style
+    }],
+    reasoning: "Heuristic match (AI Offline/Quota Restricted)"
+  };
+}
+
 export async function nlvfxPromptEffectGeneration(input: { prompt: string }) {
-  const { output } = await hyperVisionPrompt(input);
-  if (!output) throw new Error('AI interpretation failure.');
-  return output;
+  try {
+    const { output } = await hyperVisionPrompt(input);
+    if (!output) throw new Error('AI interpretation failure.');
+    return output;
+  } catch (err: any) {
+    // Check for Quota/Rate Limit Errors (429)
+    if (err.message?.includes('429') || err.message?.includes('QUOTA') || err.message?.includes('RESOURCE_EXHAUSTED')) {
+      console.warn("[IntentEngine] Quota Exhausted. Using Heuristic Fallback.");
+      return heuristicIntentParser(input.prompt);
+    }
+    
+    // Fallback for any other GenAI failure
+    console.error("[IntentEngine] GenAI Critical Failure:", err);
+    return heuristicIntentParser(input.prompt);
+  }
 }
