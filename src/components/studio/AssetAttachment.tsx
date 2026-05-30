@@ -17,6 +17,12 @@ interface AssetAttachmentProps {
 }
 
 /**
+ * GLOBAL ASSET CACHE
+ * Stores loaded THREE scenes to prevent redundant fetches.
+ */
+const assetCache = new Map<string, THREE.Group>();
+
+/**
  * PROCEDURAL RENDERER
  * Renders primitive geometry based on semantic blueprints.
  * Guarantees visual output even without GLB assets.
@@ -113,13 +119,20 @@ async function loadFromHF(query: string, loader: GLTFLoader): Promise<THREE.Grou
 /**
  * ATOMIC ASSET RENDERER
  * Swaps between Procedural Blueprint and Production GLB.
- * NO EMPTY RESULTS ALLOWED.
+ * IMPLEMENTS GLOBAL CACHING.
  */
 function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect: VFXEffect }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
 
   useEffect(() => {
+    // 1. Check Global Cache first
+    if (assetCache.has(asset.id)) {
+      setScene(assetCache.get(asset.id)!);
+      setStatus('success');
+      return;
+    }
+
     const loader = new GLTFLoader();
     let isMounted = true;
 
@@ -140,6 +153,8 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
         }
 
         if (isMounted) {
+          // 2. Update Global Cache
+          assetCache.set(asset.id, loadedScene);
           setScene(loadedScene);
           setStatus('success');
         }
@@ -154,6 +169,7 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
 
   // If successfully loaded, return the GLB
   if (status === 'success' && scene) {
+    // 3. Clone cached scene to allow unique instances
     const clone = scene.clone();
     clone.scale.set(...asset.scale);
     clone.rotation.set(...asset.rotationOffset);
