@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Trash2, Sliders, Palette, Zap } from 'lucide-react';
+import { Layers, Trash2, Sliders, Palette, Zap, Maximize } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -51,6 +51,22 @@ export function Sidebar({ activeEffects, onRemove, onUpdateParams }: SidebarProp
                 </div>
 
                 <div className="space-y-6">
+                  {/* MANUAL SCALE SLIDER */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-[9px] uppercase font-bold text-white/20">
+                      <span className="flex items-center gap-1.5"><Maximize className="w-3 h-3" /> Manual Scale</span>
+                      <span className="text-white/60">{Math.round((effect.params.scale ?? 1.0) * 100)}%</span>
+                    </div>
+                    <Slider 
+                      value={[(effect.params.scale ?? 1.0) * 100]} 
+                      onValueChange={(v) => onUpdateParams(effect.id, { scale: v[0] / 100 })}
+                      min={10}
+                      max={500} 
+                      step={1}
+                      className="py-2"
+                    />
+                  </div>
+
                   {/* INTENSITY SLIDER */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-[9px] uppercase font-bold text-white/20">

@@ -13,7 +13,7 @@ const cache = new Map<string, THREE.Group>();
 
 /**
  * AssetAttachment Component.
- * Implements Dual-Layer Scaling: World Scale + Visual Scale.
+ * Implements Dual-Layer Scaling: World Scale + Perceptual Multiplier + User Override.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
   const { camera } = useThree();
@@ -74,23 +74,25 @@ export function AssetAttachment({ effect, anchorData }: any) {
     groupRef.current.position.lerp(targetPos, lerpFactor);
     
     // 2. WORLD SCALE (Geometric Integrity)
+    // We normalize the model so it fits within a 1-unit cube, then apply multipliers.
     const currentMaxDim = model ? modelMaxDim : (blueprint.baseScale || 1.0);
-    // Only normalize extreme cases (> 2m)
-    const worldScale = currentMaxDim > 2.0 ? 1.0 / currentMaxDim : 1.0;
+    const worldScale = 1.0 / currentMaxDim;
 
-    // 3. VISUAL SCALE (Semantic + Intensity)
+    // 3. SEMANTIC SCALE (Contextual Proportion)
     const semanticScale = blueprint.semanticScale || 1.0;
-    const intensityFactor = effect.params.intensity || 1.0;
 
-    // 4. DISTANCE NORMALIZATION (Stability across depth)
+    // 4. DISTANCE STABILITY (Maintain visual presence across depth)
     const dist = camera.position.distanceTo(groupRef.current.position);
-    const distanceFactor = Math.max(dist / 5, 0.5); // Baseline at 5 units
+    const distanceFactor = Math.max(dist / 5, 0.5);
 
-    // 5. COMPOSITE FINAL SCALE
-    let finalScale = worldScale * semanticScale * intensityFactor * distanceFactor;
+    // 5. USER SCALE OVERRIDE (Manual Control)
+    const userScale = effect.params.scale ?? 1.0;
+
+    // 6. COMPOSITE FINAL SCALE
+    let finalScale = worldScale * semanticScale * distanceFactor * userScale;
     
-    // Safety clamp to prevent rendering collapse
-    finalScale = Math.min(Math.max(finalScale, 0.3), 10.0);
+    // Safety clamp to prevent rendering collapse or massive occlusion
+    finalScale = Math.min(Math.max(finalScale, 0.1), 10.0);
 
     groupRef.current.scale.setScalar(finalScale);
   });

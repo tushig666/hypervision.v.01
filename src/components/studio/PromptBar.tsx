@@ -29,7 +29,8 @@ function inferVisualParams(asset: string, style: string = '') {
     color: '#477aff',
     roughness: 0.5,
     metalness: 0.5,
-    opacity: 0.8
+    opacity: 0.8,
+    scale: 1.0
   };
 
   // 2. SEMANTIC COLOR INTELLIGENCE
