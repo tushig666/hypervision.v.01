@@ -31,6 +31,7 @@ export function Viewport({
   
   const [isInitializing, setIsInitializing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [modelsReady, setModelsReady] = useState(false);
   
   const tasksRef = useRef<{
     hands?: HandLandmarker;
@@ -44,19 +45,28 @@ export function Viewport({
     const initTasks = async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+        
+        // Use CPU delegate for more stable logging and wider compatibility
+        const baseOptions = { delegate: "CPU" as const };
+
         tasksRef.current.hands = await HandLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", delegate: "GPU" },
+          baseOptions: { ...baseOptions, modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
           runningMode: "VIDEO", numHands: 2
         });
+        
         tasksRef.current.poses = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task", delegate: "GPU" },
+          baseOptions: { ...baseOptions, modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task" },
           runningMode: "VIDEO", numPoses: 1
         });
+        
         tasksRef.current.faces = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", delegate: "GPU" },
+          baseOptions: { ...baseOptions, modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
           runningMode: "VIDEO"
         });
+
+        setModelsReady(true);
       } catch (e) {
+        console.warn("Vision Core Offline:", e);
         setError("Vision Core Offline.");
       }
     };
@@ -64,7 +74,7 @@ export function Viewport({
   }, []);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 4) {
+    if (videoRef.current && videoRef.current.readyState >= 4 && modelsReady) {
       const ts = performance.now();
       const anchors: any = {};
       const map = (lm: any) => ({
@@ -74,6 +84,7 @@ export function Viewport({
       });
 
       try {
+        // Run detections safely
         const h = tasksRef.current.hands?.detectForVideo(videoRef.current, ts);
         const p = tasksRef.current.poses?.detectForVideo(videoRef.current, ts);
         const f = tasksRef.current.faces?.detectForVideo(videoRef.current, ts);
@@ -81,23 +92,34 @@ export function Viewport({
         if (h?.landmarks) {
           h.landmarks.forEach((lms, i) => {
             const side = h.handedness[i]?.[0]?.categoryName.toLowerCase() || 'right';
-            anchors[`${side}_hand`] = { ...map(lms[9]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
+            if (lms[9]) {
+              anchors[`${side}_hand`] = { ...map(lms[9]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
+            }
           });
         }
+        
         if (p?.landmarks?.[0]) {
           const l = p.landmarks[0];
-          anchors['back'] = { ...map({ x: (l[11].x + l[12].x)/2, y: (l[11].y + l[12].y)/2, z: (l[11].z + l[12].z)/2 }), confidence: 0.8, lastUpdate: Date.now(), type: 'back' };
+          if (l[11] && l[12]) {
+            anchors['back'] = { ...map({ x: (l[11].x + l[12].x)/2, y: (l[11].y + l[12].y)/2, z: (l[11].z + l[12].z)/2 }), confidence: 0.8, lastUpdate: Date.now(), type: 'back' };
+          }
         }
+
         if (f?.faceLandmarks?.[0]) {
-          anchors['head'] = { ...map(f.faceLandmarks[0][1]), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
+          const targetLandmark = f.faceLandmarks[0][1];
+          if (targetLandmark) {
+            anchors['head'] = { ...map(targetLandmark), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
+          }
         }
 
         setAnchors(anchors);
         updatePerformance({ latency: Math.round(performance.now() - ts), fps: 60 });
-      } catch (err) {}
+      } catch (err) {
+        // Silent catch for per-frame vision processing errors
+      }
     }
     requestRef.current = requestAnimationFrame(detect);
-  }, [setAnchors, updatePerformance]);
+  }, [setAnchors, updatePerformance, modelsReady]);
 
   useEffect(() => {
     if (mediaSource === 'camera') {
