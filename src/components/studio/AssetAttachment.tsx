@@ -13,7 +13,8 @@ const cache = new Map<string, THREE.Group>();
 
 /**
  * AssetAttachment Component.
- * Implements Dual-Layer Scaling: World Scale + Perceptual Multiplier + User Override.
+ * Implements Dual-Layer Scaling: World Scale + User Override.
+ * Now supports Real-Time Material Tinting.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
   const { camera } = useThree();
@@ -25,6 +26,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
 
   const blueprint = useMemo(() => effect.procedural || getBlueprint(effect.name), [effect]);
 
+  // LOAD ASSET
   useEffect(() => {
     let mounted = true;
     const load = async () => {
@@ -41,7 +43,6 @@ export function AssetAttachment({ effect, anchorData }: any) {
             gltfScene = gltf.scene.clone();
           }
 
-          // 1. WORLD SCALE CALCULATION
           gltfScene.updateMatrixWorld(true);
           const box = new THREE.Box3().setFromObject(gltfScene);
           const size = new THREE.Vector3();
@@ -64,6 +65,27 @@ export function AssetAttachment({ effect, anchorData }: any) {
     return () => { mounted = false; };
   }, [effect.name]);
 
+  // APPLY REAL-TIME COLOR TINTING TO GLB
+  useEffect(() => {
+    if (!model) return;
+    const color = new THREE.Color(effect.params.color);
+    model.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        if (mesh.material) {
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach(mat => {
+             if (mat instanceof THREE.MeshStandardMaterial) {
+               mat.color.set(color);
+               mat.emissive.set(color);
+               mat.emissiveIntensity = effect.params.glow || 0.5;
+             }
+          });
+        }
+      }
+    });
+  }, [model, effect.params.color, effect.params.glow]);
+
   useFrame(() => {
     if (!groupRef.current) return;
     
@@ -73,25 +95,19 @@ export function AssetAttachment({ effect, anchorData }: any) {
     const lerpFactor = isHand ? 0.35 : 0.15;
     groupRef.current.position.lerp(targetPos, lerpFactor);
     
-    // 2. WORLD SCALE (Geometric Integrity)
-    // We normalize the model so it fits within a 1-unit cube, then apply multipliers.
+    // 2. DETERMINISTIC WORLD SCALE
+    // anchorRef: Head=0.25m, Hand=0.18m, Body=0.5m
+    const anchorRef = effect.anchor === 'head' ? 0.25 : 
+                      effect.anchor.includes('hand') ? 0.18 : 0.5;
+    
     const currentMaxDim = model ? modelMaxDim : (blueprint.baseScale || 1.0);
-    const worldScale = 1.0 / currentMaxDim;
+    const worldScale = anchorRef / currentMaxDim;
 
-    // 3. SEMANTIC SCALE (Contextual Proportion)
-    const semanticScale = blueprint.semanticScale || 1.0;
-
-    // 4. DISTANCE STABILITY (Maintain visual presence across depth)
-    const dist = camera.position.distanceTo(groupRef.current.position);
-    const distanceFactor = Math.max(dist / 5, 0.5);
-
-    // 5. USER SCALE OVERRIDE (Manual Control)
+    // 3. USER SCALE OVERRIDE
     const userScale = effect.params.scale ?? 1.0;
 
-    // 6. COMPOSITE FINAL SCALE
-    let finalScale = worldScale * semanticScale * distanceFactor * userScale;
-    
-    // Safety clamp to prevent rendering collapse or massive occlusion
+    // 4. COMPOSITE FINAL SCALE
+    let finalScale = worldScale * userScale;
     finalScale = Math.min(Math.max(finalScale, 0.1), 10.0);
 
     groupRef.current.scale.setScalar(finalScale);

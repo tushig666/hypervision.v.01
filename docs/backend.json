@@ -1,4 +1,3 @@
-
 {
   "entities": {
     "VFXEffect": {
@@ -13,7 +12,16 @@
         "material": { "type": "array", "items": { "type": "string" } },
         "animation": { "type": "array", "items": { "type": "string" } },
         "active": { "type": "boolean" },
-        "params": { "type": "object" }
+        "params": {
+          "type": "object",
+          "properties": {
+            "intensity": { "type": "number" },
+            "glow": { "type": "number" },
+            "color": { "type": "string" },
+            "scale": { "type": "number" },
+            "opacity": { "type": "number" }
+          }
+        }
       },
       "required": ["id", "name", "type", "anchor"]
     },

@@ -13,6 +13,16 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeEffects, onRemove, onUpdateParams }: SidebarProps) {
+  const colorPresets = [
+    { name: 'Royal Blue', hex: '#477AFF' },
+    { name: 'Cyber Cyan', hex: '#00BFFF' },
+    { name: 'Plasma Red', hex: '#ff4d4d' },
+    { name: 'Solar Gold', hex: '#FFD700' },
+    { name: 'Acid Green', hex: '#2ECC71' },
+    { name: 'Vapor Pink', hex: '#FF71CE' },
+    { name: 'Stellar White', hex: '#E1E1E3' }
+  ];
+
   return (
     <div className="h-full flex flex-col">
       <div className="p-6 border-b border-white/[0.05] flex items-center justify-between">
@@ -100,13 +110,14 @@ export function Sidebar({ activeEffects, onRemove, onUpdateParams }: SidebarProp
                     <div className="text-[9px] uppercase font-bold text-white/20 flex items-center gap-1.5">
                       <Palette className="w-3 h-3" /> Color Palette
                     </div>
-                    <div className="flex gap-2">
-                      {['#477AFF', '#00BFFF', '#ff4d4d', '#ffde4d'].map(c => (
+                    <div className="flex flex-wrap gap-2">
+                      {colorPresets.map(c => (
                         <button 
-                          key={c}
-                          onClick={() => onUpdateParams(effect.id, { color: c })}
-                          className={`w-6 h-6 rounded-full border-2 transition-all ${effect.params.color === c ? 'border-white scale-110 shadow-lg' : 'border-transparent opacity-40 hover:opacity-100'}`}
-                          style={{ backgroundColor: c }}
+                          key={c.hex}
+                          title={c.name}
+                          onClick={() => onUpdateParams(effect.id, { color: c.hex })}
+                          className={`w-6 h-6 rounded-full border-2 transition-all ${effect.params.color === c.hex ? 'border-white scale-110 shadow-lg' : 'border-transparent opacity-40 hover:opacity-100'}`}
+                          style={{ backgroundColor: c.hex }}
                         />
                       ))}
                     </div>
