@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
@@ -11,6 +12,11 @@ import { GLTFLoader } from 'three-stdlib';
 const loader = new GLTFLoader();
 const cache = new Map<string, THREE.Group>();
 
+/**
+ * AssetAttachment Component.
+ * Pins a 3D effect to a tracked human landmark.
+ * Implements smooth lerping and persistent fallback visibility.
+ */
 export function AssetAttachment({ effect, anchorData }: any) {
   const groupRef = useRef<THREE.Group>(null);
   const [model, setModel] = useState<THREE.Group | null>(null);
@@ -34,7 +40,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
           }
         }
       } catch (e) {
-        console.warn("Model Resolution Failed:", effect.name);
+        console.warn("Asset Resolution Failed:", effect.name);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -46,25 +52,34 @@ export function AssetAttachment({ effect, anchorData }: any) {
   useFrame(() => {
     if (!groupRef.current) return;
     
-    // RESOLVE SPATIAL POSITION WITH FALLBACK GUARANTEE
-    const target = resolveAnchor(effect.anchor, anchorData);
+    // 1. RESOLVE SPATIAL POSITION
+    const targetPos = resolveAnchor(effect.anchor, anchorData);
     
-    // SMOOTHING (LERP)
-    groupRef.current.position.lerp(target, 0.15);
+    // 2. STABILIZATION (Lerp)
+    // We use a responsive 0.2 factor for low latency and high stability.
+    groupRef.current.position.lerp(targetPos, 0.2);
     
-    // IDLE ROTATION IF TRACKING IS LOST
-    if (!anchorData || anchorData.confidence < 0.2) {
+    // 3. IDLE ROTATION IF TRACKING IS LOST
+    if (!anchorData || anchorData.confidence < 0.4) {
       groupRef.current.rotation.y += 0.01;
+    } else {
+      // Gentle orientation towards center
+      groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, 0, 0.1);
     }
   });
 
   return (
     <group ref={groupRef}>
+      {/* 
+        LAYER 3 GUARANTEE: 
+        Always render procedural mesh while loading or as fallback. 
+      */}
       <ProceduralMesh 
         fallback={initialBlueprint} 
         color={effect.params.color} 
         isLoading={loading && !model}
       />
+      {/* LAYER 1/2: High-fidelity GLB model */}
       {model && <primitive object={model} />}
     </group>
   );

@@ -1,7 +1,7 @@
+
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback, Suspense } from 'react';
-import { Camera, Upload, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Canvas } from '@react-three/fiber';
 import { PerspectiveCamera } from '@react-three/drei';
@@ -18,9 +18,7 @@ import {
 export function Viewport({ 
   mediaSource, 
   videoUrl, 
-  debugMode,
   onMediaSelect,
-  onToggleDebug
 }: any) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -41,11 +39,10 @@ export function Viewport({
   const requestRef = useRef<number>(null);
 
   useEffect(() => {
+    // Silence non-fatal delegate logs
     const originalError = console.error;
     console.error = (...args: any[]) => {
-      if (args[0] && typeof args[0] === 'string' && (args[0].includes('XNNPACK') || args[0].includes('delegate'))) {
-        return;
-      }
+      if (args[0] && typeof args[0] === 'string' && (args[0].includes('XNNPACK') || args[0].includes('delegate'))) return;
       originalError(...args);
     };
     return () => { console.error = originalError; };
@@ -55,7 +52,6 @@ export function Viewport({
     const initTasks = async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-        
         const baseOptions = { delegate: "CPU" as const };
 
         tasksRef.current.hands = await HandLandmarker.createFromOptions(vision, {
@@ -92,11 +88,15 @@ export function Viewport({
       const ts = performance.now();
       const anchors: any = {};
       
-      // World-space mapping scale
-      const map = (lm: any) => ({
-        x: (lm.x - 0.5) * -4.2,
-        y: (lm.y - 0.5) * -3.0,
-        z: (lm.z || 0) * -1.5
+      /**
+       * COORDINATE TRANSFORMATION (Normalized -> World)
+       * Maps MediaPipe [0,1] to Three.js world space.
+       * FOV 50 at distance 5 yields ~4.6 visible height units.
+       */
+      const mapLM = (lm: any) => ({
+        x: (lm.x - 0.5) * -8.2, // Horizontal scaling (inverted for front camera)
+        y: (0.5 - lm.y) * 4.6,  // Vertical scaling (inverted: 0 is top)
+        z: (lm.z || 0) * -2.5   // Depth scaling
       });
 
       try {
@@ -104,35 +104,44 @@ export function Viewport({
         const p = tasksRef.current.poses?.detectForVideo(videoRef.current, ts);
         const f = tasksRef.current.faces?.detectForVideo(videoRef.current, ts);
 
-        // Hand Anchor Extraction
+        // 1. HAND ANCHOR (Landmark 0 = Wrist)
         if (h?.landmarks) {
           h.landmarks.forEach((lms, i) => {
             const side = h.handedness[i]?.[0]?.categoryName.toLowerCase() || 'right';
-            if (lms[9]) { // Palm center equivalent
-              anchors[`${side}_hand`] = { ...map(lms[9]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
+            if (lms[0]) { 
+              anchors[`${side}_hand`] = { ...mapLM(lms[0]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
             }
           });
         }
         
-        // Pose Anchor Extraction (Shoulder Midpoint for Back)
-        if (p?.landmarks?.[0]) {
-          const l = p.landmarks[0];
-          if (l[11] && l[12]) {
-            anchors['back'] = { ...map({ x: (l[11].x + l[12].x)/2, y: (l[11].y + l[12].y)/2, z: (l[11].z + l[12].z)/2 }), confidence: 0.8, lastUpdate: Date.now(), type: 'back' };
+        // 2. FACE ANCHOR (Landmark 1 = Nose Tip)
+        if (f?.faceLandmarks?.[0]) {
+          const noseTip = f.faceLandmarks[0][1]; 
+          if (noseTip) {
+            anchors['head'] = { ...mapLM(noseTip), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
           }
         }
 
-        // Face Anchor Extraction (Head)
-        if (f?.faceLandmarks?.[0]) {
-          const targetLandmark = f.faceLandmarks[0][1]; // Nose tip as center
-          if (targetLandmark) {
-            anchors['head'] = { ...map(targetLandmark), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
+        // 3. POSE ANCHOR (Shoulder Midpoint for Back)
+        if (p?.landmarks?.[0]) {
+          const l = p.landmarks[0];
+          if (l[11] && l[12]) {
+            anchors['back'] = { 
+              ...mapLM({ 
+                x: (l[11].x + l[12].x) / 2, 
+                y: (l[11].y + l[12].y) / 2, 
+                z: (l[11].z + l[12].z) / 2 
+              }), 
+              confidence: 0.8, 
+              lastUpdate: Date.now(), 
+              type: 'back' 
+            };
           }
         }
 
         setAnchors(anchors);
         updatePerformance({ latency: Math.round(performance.now() - ts), fps: 60 });
-      } catch (err) { /* Silent frame skip */ }
+      } catch (err) { /* Silent skip */ }
     }
     requestRef.current = requestAnimationFrame(detect);
   }, [setAnchors, updatePerformance, modelsReady]);
