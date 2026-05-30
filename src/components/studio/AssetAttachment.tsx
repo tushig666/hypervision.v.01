@@ -5,7 +5,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Box, Torus, Cylinder, Plane, Cone } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor, ProceduralFallback } from '@/engine/types';
-import { AssetMetadata } from '@/engine/assets/registry';
+import { AssetMetadataExtended } from '@/engine/assets/registry';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
@@ -13,13 +13,14 @@ import { GLTFLoader } from 'three-stdlib';
 interface AssetAttachmentProps {
   effect: VFXEffect;
   anchorData?: TrackingAnchor;
-  asset: AssetMetadata;
+  asset: AssetMetadataExtended;
   debugMode: boolean;
 }
 
 /**
  * PROCEDURAL FALLBACK RENDERER
  * Generates visible geometry when GLBs are offline or missing.
+ * NO EMPTY RESULTS ALLOWED.
  */
 function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback, effect: VFXEffect }) {
   const meshRef = useRef<THREE.Group>(null);
@@ -47,6 +48,7 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
       transparent
       opacity={effect.params.glow || 0.8}
       toneMapped={false}
+      depthTest={false} // Ensure it shows through the video layer if needed
     />
   );
 
@@ -86,7 +88,8 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
           {material}
         </Box>
       )}
-      {fallback.shape === 'custom' && (
+      {/* Universal emergency primitive */}
+      {(!fallback.shape || fallback.shape === 'custom') && (
         <Box args={[0.2, 0.2, 0.2]}>
           {material}
         </Box>
@@ -100,12 +103,12 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
  * Swaps between Procedural Fallback and GLB Model.
  * NO EMPTY RESULTS ALLOWED.
  */
-function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
+function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect: VFXEffect }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const addLog = useStudioStore(state => state.addLog);
 
   useEffect(() => {
+    // If there is no path, we are in procedural mode already
     if (!asset.path) {
       setStatus('error');
       return;
@@ -115,7 +118,6 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
     const timeout = setTimeout(() => {
       if (status === 'loading') {
         setStatus('error');
-        addLog?.(`[Asset] Load timeout for ${asset.id}. Falling back.`, 'warn');
       }
     }, 5000);
 
@@ -130,13 +132,13 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
       () => {
         clearTimeout(timeout);
         setStatus('error');
-        addLog?.(`[Asset] Load error for ${asset.id}. Falling back.`, 'warn');
       }
     );
 
     return () => clearTimeout(timeout);
-  }, [asset.path, asset.id, addLog]);
+  }, [asset.path, asset.id]);
 
+  // If loading or success with scene, return the model
   if (status === 'success' && scene) {
     const clone = scene.clone();
     clone.scale.set(...asset.scale);
@@ -149,14 +151,15 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
           color: effect.params.color || '#477aff',
           transparent: true,
           opacity: 0.8,
-          wireframe: false
+          wireframe: false,
+          depthTest: false
         });
       }
     });
     return <primitive object={clone} />;
   }
 
-  // ABSOLUTE VISUAL GUARANTEE
+  // ABSOLUTE VISUAL GUARANTEE: Never return null
   return (
     <ProceduralRenderer 
       fallback={asset.procedural || { 
@@ -179,7 +182,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
-      // Smooth tracking LERP
       groupRef.current.position.lerp(new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z), 0.2);
       
       if (anchorData.rotation) {

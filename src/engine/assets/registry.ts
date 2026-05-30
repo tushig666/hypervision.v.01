@@ -4,22 +4,16 @@
  * Ensures every intent has a visual representation (GLB or Procedural).
  */
 
+import { AssetMetadata } from './registry.types';
 import { ProceduralFallback } from '../types';
 
-export interface AssetMetadata {
-  id: string;
-  type: 'weapon' | 'armor' | 'wings' | 'accessory' | 'environment' | 'spatial';
-  path?: string;
-  scale: [number, number, number];
-  positionOffset: [number, number, number];
-  rotationOffset: [number, number, number];
-  anchor: string;
+export interface AssetMetadataExtended extends AssetMetadata {
   procedural?: ProceduralFallback;
 }
 
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
-export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
+export const ASSET_REGISTRY: Record<string, AssetMetadataExtended> = {
   'sword': {
     id: 'sword',
     type: 'weapon',
@@ -59,58 +53,70 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
 };
 
 /**
- * SEMANTIC RESOLVER
- * Guarantees a visual blueprint even if the exact GLB is missing.
+ * AI IMAGINATION LAYER (Semantic Mapping Table)
  */
-export function resolveAsset(assetKey: string): AssetMetadata {
+export const semanticMap: Record<string, Partial<ProceduralFallback>> = {
+  crown: {
+    shape: "torus",
+    modifiers: ["spikes", "glow", "orbit"],
+    anchorOffset: [0, 0.4, 0],
+    scale: [0.3, 0.3, 0.3]
+  },
+  wings: {
+    shape: "plane",
+    modifiers: ["glow", "animate"],
+    anchorOffset: [0, 0, -0.2],
+    scale: [1.5, 2.0, 1.0]
+  },
+  cigarette: {
+    shape: "cylinder",
+    modifiers: ["glow"],
+    anchorOffset: [0, 0, 0],
+    scale: [0.02, 0.2, 0.02]
+  },
+  portal: {
+    shape: "torus",
+    modifiers: ["glow", "rotation"],
+    anchorOffset: [0, 0, 0],
+    scale: [1.2, 1.2, 0.1]
+  }
+};
+
+/**
+ * ASSET RESOLVER (The Engine's Imagination)
+ * 1. Check GLB Registry
+ * 2. Check Semantic Imagination Table
+ * 3. Return Absolute Default Mesh
+ */
+export function resolveAsset(assetKey: string): AssetMetadataExtended {
   const key = assetKey.toLowerCase();
   
-  // 1. Check Direct Registry
+  // STEP 3.1: GLB Check
   if (ASSET_REGISTRY[key]) return ASSET_REGISTRY[key];
 
-  // 2. Semantic Fallbacks (Patterns)
-  if (key.includes('sword') || key.includes('blade') || key.includes('knife')) {
+  // STEP 3.2: Semantic Imagination Check
+  const semantic = Object.keys(semanticMap).find(k => key.includes(k));
+  if (semantic) {
+    const data = semanticMap[semantic];
     return {
-      ...ASSET_REGISTRY.sword,
       id: key,
+      type: 'spatial',
+      scale: [1, 1, 1],
+      positionOffset: [0, 0, 0],
+      rotationOffset: [0, 0, 0],
+      anchor: 'head', // Default anchor for unknown semantic matches
       procedural: {
-        shape: 'cylinder',
-        modifiers: ['glow', 'rotation'],
-        anchorOffset: [0, 0, 0],
-        scale: [0.05, 0.8, 0.05]
+        shape: data.shape || 'box',
+        modifiers: data.modifiers || ['glow'],
+        anchorOffset: data.anchorOffset || [0, 0, 0],
+        scale: data.scale || [1, 1, 1]
       }
     };
   }
 
-  if (key.includes('crown') || key.includes('halo') || key.includes('ring')) {
-    return {
-      ...ASSET_REGISTRY.crown,
-      id: key,
-      procedural: {
-        shape: 'torus',
-        modifiers: ['spikes', 'glow', 'orbit'],
-        anchorOffset: [0, 0.4, 0],
-        scale: [0.3, 0.3, 0.3]
-      }
-    };
-  }
-
-  if (key.includes('wing') || key.includes('cape')) {
-    return {
-      ...ASSET_REGISTRY.wings,
-      id: key,
-      procedural: {
-        shape: 'plane',
-        modifiers: ['glow', 'animate'],
-        anchorOffset: [0, 0, -0.2],
-        scale: [1.5, 2.0, 1.0]
-      }
-    };
-  }
-
-  // 3. Absolute Universal Fallback (Spatial Beacon)
+  // STEP 3.3: Absolute Default Mesh (The Spatial Beacon)
   return {
-    id: 'unknown-beacon',
+    id: 'spatial-beacon',
     type: 'spatial',
     scale: [1, 1, 1],
     positionOffset: [0, 0, 0],
