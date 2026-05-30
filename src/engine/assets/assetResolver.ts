@@ -2,8 +2,7 @@
 
 /**
  * @fileOverview Asset Resolution Orchestrator.
- * Implements the 3-Layer logic: Local -> HF Hub -> Procedural.
- * Enhanced with Semantic Visual Inference for procedural fallbacks.
+ * Implements Smart Spatial Scaling blueprints for layer fallbacks.
  */
 
 import { LOCAL_REGISTRY } from './registry';
@@ -16,73 +15,83 @@ export interface ResolutionResult {
   type: 'local' | 'remote' | 'procedural';
 }
 
+/**
+ * SEMANTIC SCALE TABLE
+ * Defines base units for objects in world meters.
+ */
 const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
   crown: {
     shape: 'torus',
     modifiers: ['spikes', 'glow', 'orbit'],
-    anchorOffset: [0, 0.4, 0],
-    scale: [1, 1, 1]
+    anchorOffset: [0, 0.35, 0],
+    scale: [0.6, 0.6, 0.6],
+    baseScale: 0.6
   },
   wings: {
     shape: 'plane',
     modifiers: ['glow', 'animate'],
-    anchorOffset: [0, 0, -0.1],
-    scale: [1, 1, 1]
+    anchorOffset: [0, 0, -0.15],
+    scale: [2.5, 2.5, 2.5],
+    baseScale: 2.5
   },
   cigarette: {
     shape: 'cigarette',
     modifiers: ['glow', 'smoke'],
     anchorOffset: [0, 0, 0],
-    scale: [0.3, 0.3, 0.3]
+    scale: [0.15, 0.15, 0.15],
+    baseScale: 0.15
   },
   smoke: {
     shape: 'custom',
     modifiers: ['smoke', 'glow'],
     anchorOffset: [0, 0, 0],
-    scale: [1, 1, 1]
+    scale: [1.2, 1.2, 1.2],
+    baseScale: 1.2
   },
   portal: {
     shape: 'torus',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
-    scale: [1.5, 1.5, 1]
+    scale: [1.8, 1.8, 1.8],
+    baseScale: 1.8
   },
   sword: {
     shape: 'cylinder',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 1.2]
+    scale: [1.0, 1.0, 1.0],
+    baseScale: 1.0
   },
   shield: {
     shape: 'torus',
     modifiers: ['glow'],
     anchorOffset: [0, 0, 0],
-    scale: [0.8, 0.8, 0.2]
+    scale: [0.8, 0.8, 0.8],
+    baseScale: 0.8
   },
   metal: {
     shape: 'box',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 0.5]
+    scale: [0.5, 0.5, 0.5],
+    baseScale: 0.5
   },
   glass: {
     shape: 'box',
     modifiers: ['glow'],
     anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 0.5]
+    scale: [0.4, 0.4, 0.4],
+    baseScale: 0.4
   },
   default: {
     shape: 'box',
     modifiers: ['glow', 'rotation', 'orbit'],
     anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 0.5]
+    scale: [0.5, 0.5, 0.5],
+    baseScale: 0.5
   }
 };
 
-/**
- * Synchronous Semantic Blueprint Lookup.
- * Essential for Layer 3 "Instant Visibility" guarantee.
- */
 export function getBlueprint(query: string = ''): ProceduralFallback {
   const q = query.toLowerCase().trim();
   if (q.includes('crown') || q.includes('king') || q.includes('tiara')) return SEMANTIC_BLUEPRINTS.crown;
@@ -97,15 +106,10 @@ export function getBlueprint(query: string = ''): ProceduralFallback {
   return SEMANTIC_BLUEPRINTS.default;
 }
 
-/**
- * Asynchronous Asset Resolution.
- * Attempts high-fidelity assets before confirming procedural fallback.
- */
 export async function resolveAsset(name: string): Promise<ResolutionResult> {
   const query = name.toLowerCase().trim();
   const blueprint = getBlueprint(query);
 
-  // LAYER 1: LOCAL REGISTRY
   const local = LOCAL_REGISTRY[query];
   if (local && local.path) {
     return {
@@ -115,7 +119,6 @@ export async function resolveAsset(name: string): Promise<ResolutionResult> {
     };
   }
 
-  // LAYER 2: HUGGINGFACE HUB
   try {
     const hfUrl = await hfLoader.search(query);
     if (hfUrl) {
@@ -126,10 +129,9 @@ export async function resolveAsset(name: string): Promise<ResolutionResult> {
       };
     }
   } catch (err) {
-    console.warn(`[AssetResolver] HF Search failed for ${query}, falling back to Layer 3.`);
+    console.warn(`[AssetResolver] HF Search failed for ${query}`);
   }
 
-  // LAYER 3: PROCEDURAL FALLBACK (Deterministic)
   return {
     url: null,
     procedural: blueprint,
