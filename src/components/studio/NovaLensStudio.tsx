@@ -7,7 +7,7 @@ import { Sidebar } from './Sidebar';
 import { PromptBar } from './PromptBar';
 import { Console } from './Console';
 import { Telemetry } from './Telemetry';
-import { useStudioStore } from '@/hooks/use-studio-store';
+import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
 import { 
   Sparkles, 
   LayoutDashboard, 
@@ -23,16 +23,15 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function NovaLensStudio() {
+  const { state, logs } = useStudioStore();
   const { 
-    state, 
-    logs,
     addEffect, 
     removeEffect, 
     updateEffectParams, 
     setMediaSource, 
     setIsRecording,
-    setDebugMode
-  } = useStudioStore();
+    setDebugMode 
+  } = useStudioActions();
   
   const [showInspector, setShowInspector] = useState(true);
   const [showConsole, setShowConsole] = useState(false);
