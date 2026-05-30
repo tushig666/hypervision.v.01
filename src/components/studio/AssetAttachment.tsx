@@ -19,8 +19,8 @@ interface AssetAttachmentProps {
 
 /**
  * ATOMIC ASSET RENDERER
- * Handles its own Loading -> Success/Error transition.
- * Returns exactly ONE representation to prevent duplicate meshes in the scene graph.
+ * Manages the lifecycle from placeholder (React Tree) to Mesh (Scene Graph).
+ * Returns exactly ONE representation to prevent duplicate meshes.
  */
 function ModelRenderer({ asset, effect }: { 
   asset: AssetMetadata, 
@@ -47,7 +47,7 @@ function ModelRenderer({ asset, effect }: {
       undefined,
       (err) => {
         setStatus('error');
-        if (addLog) addLog(`[Asset] Load Failed: ${asset.id} - ${err.message}`, 'error');
+        if (addLog) addLog(`[Asset] Load Failed: ${asset.id}`, 'error');
       }
     );
   }, [asset.path, asset.id, addLog]);
@@ -72,7 +72,7 @@ function ModelRenderer({ asset, effect }: {
     return clone;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
-  // RENDER ATOMIC STATE
+  // SCENE GRAPH BINDING
   if (status === 'success' && processedScene) {
     return <primitive object={processedScene} />;
   }
@@ -85,7 +85,7 @@ function ModelRenderer({ asset, effect }: {
     );
   }
 
-  // DEFAULT: Loading Placeholder (Guaranteed Visible)
+  // DEFAULT: Loading Placeholder
   return (
     <Box args={[0.2, 0.2, 0.2]}>
       <meshBasicMaterial color="#477AFF" wireframe />
@@ -100,15 +100,11 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // FORCE VISIBILITY: Never hide the group if it exists in state
-    groupRef.current.visible = true;
-
     // Determine if we have valid spatial data
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      // Fast lerp for immediate visual feedback
       smoothedPos.current.lerp(targetPos, 0.3);
       groupRef.current.position.copy(smoothedPos.current);
 
@@ -117,7 +113,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.slerp(targetRot, 0.2);
       }
     } else {
-      // IF NO TRACKING: Snap to world origin [0,0,0] so user can see the fallback/model
+      // Snap to world origin if no tracking
       groupRef.current.position.set(0, 0, 0);
     }
   });

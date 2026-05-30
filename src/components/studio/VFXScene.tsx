@@ -10,11 +10,11 @@ import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 
 /**
- * PRODUCTION DIAGNOSTIC COMPONENT
- * Emits raw renderer stats to the Telemetry Hub to verify draw calls and triangles.
+ * DEEP SCENE GRAPH AUDITOR
+ * Performs a live traversal of the THREE.Scene to verify the presence of meshes.
  */
-function RendererStats() {
-  const { gl, scene } = useThree();
+function SceneForensics() {
+  const { scene, gl, camera } = useThree();
   const { addLog } = useStudioActions();
   const frameCount = useRef(0);
 
@@ -22,14 +22,23 @@ function RendererStats() {
     frameCount.current++;
     if (frameCount.current >= 120) { // Every ~2 seconds
       frameCount.current = 0;
-      const info = gl.info;
       
-      const meshes: THREE.Mesh[] = [];
+      let meshCount = 0;
+      let groupCount = 0;
+      
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.visible) meshes.push(obj);
+        if (obj instanceof THREE.Mesh) meshCount++;
+        if (obj instanceof THREE.Group) groupCount++;
       });
 
-      addLog(`[RenderAudit] DRAW_CALLS: ${info.render.calls} | TRIANGLES: ${info.render.triangles} | ACTIVE_MESHES: ${meshes.length}`, 'info');
+      const auditMsg = `[SceneAudit] SceneChildren: ${scene.children.length} | Groups: ${groupCount} | Meshes: ${meshCount} | DrawCalls: ${gl.info.render.calls}`;
+      const camMsg = `[CamAudit] Pos: [${camera.position.x.toFixed(2)}, ${camera.position.y.toFixed(2)}, ${camera.position.z.toFixed(2)}]`;
+      
+      addLog(auditMsg, 'info');
+      addLog(camMsg, 'info');
+      
+      console.debug(auditMsg);
+      console.debug('Full Scene Graph:', scene);
     }
   });
 
@@ -38,10 +47,9 @@ function RendererStats() {
 
 /**
  * VFXScene Component.
- * Guaranteed to never return null if activeEffects exist.
+ * Orchestrates the rendering of all active visual effects.
  */
 export function VFXScene() {
-  // REACTIVE SUBSCRIPTION: Subscribing directly to state slices ensures immediate updates
   const activeEffects = useStudioStore(state => state.activeEffects) as VFXEffect[];
   const anchors = useStudioStore(state => state.anchors) as Record<string, TrackingAnchor>;
   const debugMode = useStudioStore(state => state.debugMode) as boolean;
@@ -51,12 +59,12 @@ export function VFXScene() {
       <ambientLight intensity={1.5} />
       <pointLight position={[10, 10, 10]} intensity={2} />
       
-      <RendererStats />
+      <SceneForensics />
 
       {activeEffects && activeEffects.map((effect) => {
         const asset = resolveAsset(effect.name);
         
-        // Fallback metadata if registry resolution fails
+        // Final fallback metadata if registry resolution fails
         const fallbackAsset = {
           id: effect.name,
           type: effect.type || 'other',
