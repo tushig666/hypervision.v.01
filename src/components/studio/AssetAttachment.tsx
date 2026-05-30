@@ -12,15 +12,15 @@ const loader = new GLTFLoader();
 const cache = new Map<string, THREE.Group>();
 
 /**
- * REAL-WORLD ANCHOR REFERENCE TABLE (Meters)
- * Head width: ~0.25m, Palm width: ~0.18m, Torso: ~0.5m
+ * DETERMINISTIC AR REFERENCE TABLE (Meters)
+ * Based on average human anthropometric data.
  */
 const ANCHOR_REFERENCE_MAP: Record<string, number> = {
-  head: 0.25,
-  hand: 0.18,
+  head: 0.25,      // Head width
+  hand: 0.18,      // Palm width
   left_hand: 0.18,
   right_hand: 0.18,
-  back: 0.5,
+  back: 0.5,       // Upper torso width
   body: 0.5,
   world: 1.0,
   default: 0.25
@@ -28,7 +28,7 @@ const ANCHOR_REFERENCE_MAP: Record<string, number> = {
 
 /**
  * AssetAttachment Component.
- * Implements deterministic geometry-based scaling.
+ * Implements deterministic geometry-based scaling for GLB and Procedural assets.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
   const groupRef = useRef<THREE.Group>(null);
@@ -55,17 +55,24 @@ export function AssetAttachment({ effect, anchorData }: any) {
             gltfScene = gltf.scene.clone();
           }
 
-          // 1. COMPUTE BOUNDING BOX FOR NORMALIZATION
+          // CRITICAL: Ensure world matrix is updated before measurement
+          // This handles nested transforms in complex models like wings/crowns
+          gltfScene.updateMatrixWorld(true);
+          
           const box = new THREE.Box3().setFromObject(gltfScene);
           const size = new THREE.Vector3();
           box.getSize(size);
+          
+          // Calculate max dimension across all axes for proportional normalization
           const maxDim = Math.max(size.x, size.y, size.z) || 1;
           
-          setModelMaxDim(maxDim);
-          setModel(gltfScene);
+          if (mounted) {
+            setModelMaxDim(maxDim);
+            setModel(gltfScene);
+          }
         }
       } catch (e) {
-        console.warn("Asset Resolution Failed:", effect.name);
+        console.warn("[AssetAttachment] Model Load Failed:", effect.name);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -80,30 +87,29 @@ export function AssetAttachment({ effect, anchorData }: any) {
     // 1. RESOLVE SPATIAL POSITION
     const targetPos = resolveAnchor(effect.anchor, anchorData);
     
-    // 2. APPLY STABILIZED LERP
+    // 2. APPLY STABILIZED LERP (Head is stickier, hands are faster)
     const isHand = effect.anchor.includes('hand');
     const lerpFactor = isHand ? 0.35 : 0.15;
     groupRef.current.position.lerp(targetPos, lerpFactor);
     
-    // 3. DETERMINISTIC GEOMETRY-BASED SCALING
+    // 3. DETERMINISTIC GEOMETRY SCALING
     // Formula: finalScale = anchorReferenceSize / modelMaxDimension
     const anchorRefSize = ANCHOR_REFERENCE_MAP[effect.anchor] || ANCHOR_REFERENCE_MAP.default;
     
-    // For procedural meshes, we use the blueprint's baseScale as the dimension
+    // Use blueprint baseScale for procedural, or calculated maxDim for GLB
     const currentMaxDim = model ? modelMaxDim : (blueprint.baseScale || 1.0);
     
     let computedScale = anchorRefSize / currentMaxDim;
 
-    // 4. SAFETY CLAMP
+    // 4. SAFETY CLAMP (Prevent collapse or explosion)
     computedScale = Math.min(Math.max(computedScale, 0.3), 5.0);
 
-    // Apply to main group
     groupRef.current.scale.setScalar(computedScale);
   });
 
   return (
     <group ref={groupRef}>
-      {/* Visual Guarantee Layer: Immediate procedural fallback */}
+      {/* Layer 1: Immediate procedural fallback (Guarantees no empty scene) */}
       <ProceduralMesh 
         fallback={blueprint} 
         color={effect.params.color} 
@@ -112,7 +118,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
         glow={effect.params.glow}
       />
       
-      {/* High-fidelity Layer: Asset Model */}
+      {/* Layer 2: High-fidelity GLB (Replaces fallback once loaded) */}
       {model && (
         <group ref={modelRef}>
           <primitive object={model} />
