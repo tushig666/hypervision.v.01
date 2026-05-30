@@ -2,7 +2,7 @@
 
 /**
  * @fileOverview Asset Resolution Orchestrator.
- * Implements Smart Spatial Scaling blueprints for layer fallbacks.
+ * Implements Rebalanced Semantic Blueprints for Natural AR Perception.
  */
 
 import { LOCAL_REGISTRY } from './registry';
@@ -16,79 +16,65 @@ export interface ResolutionResult {
 }
 
 /**
- * SEMANTIC SCALE TABLE
- * Defines base units for objects in world meters.
+ * REBALANCED SEMANTIC SCALE TABLE
+ * Definitive scale multipliers for human-proportional AR.
  */
 const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
   crown: {
     shape: 'torus',
     modifiers: ['spikes', 'glow', 'orbit'],
     anchorOffset: [0, 0.35, 0],
-    scale: [0.6, 0.6, 0.6],
-    baseScale: 0.6
+    scale: [1, 1, 1],
+    baseScale: 2.0 // Head-fit scale
   },
   wings: {
     shape: 'plane',
     modifiers: ['glow', 'animate'],
     anchorOffset: [0, 0, -0.15],
-    scale: [2.5, 2.5, 2.5],
-    baseScale: 2.5
+    scale: [1, 1, 1],
+    baseScale: 3.0 // Large body extension
   },
   cigarette: {
     shape: 'cigarette',
     modifiers: ['glow', 'smoke'],
     anchorOffset: [0, 0, 0],
-    scale: [0.15, 0.15, 0.15],
-    baseScale: 0.15
+    scale: [1, 1, 1],
+    baseScale: 0.8 // Visible handheld size
   },
   smoke: {
     shape: 'custom',
     modifiers: ['smoke', 'glow'],
     anchorOffset: [0, 0, 0],
-    scale: [1.2, 1.2, 1.2],
-    baseScale: 1.2
+    scale: [1, 1, 1],
+    baseScale: 2.0
   },
   portal: {
     shape: 'torus',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
-    scale: [1.8, 1.8, 1.8],
-    baseScale: 1.8
+    scale: [1, 1, 1],
+    baseScale: 2.0
   },
   sword: {
     shape: 'cylinder',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
-    scale: [1.0, 1.0, 1.0],
+    scale: [1, 1, 1],
     baseScale: 1.0
   },
   shield: {
     shape: 'torus',
     modifiers: ['glow'],
     anchorOffset: [0, 0, 0],
-    scale: [0.8, 0.8, 0.8],
-    baseScale: 0.8
-  },
-  metal: {
-    shape: 'box',
-    modifiers: ['glow', 'rotation'],
-    anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 0.5],
-    baseScale: 0.5
-  },
-  glass: {
-    shape: 'box',
-    modifiers: ['glow'],
-    anchorOffset: [0, 0, 0],
-    scale: [0.4, 0.4, 0.4],
-    baseScale: 0.4
+    scale: [1, 1, 1],
+    baseScale: 1.0
   },
   default: {
     shape: 'box',
     modifiers: ['glow', 'rotation', 'orbit'],
     anchorOffset: [0, 0, 0],
-    scale: [0.5, 0.5, 0.5],
-    baseScale: 0.5
+    scale: [1, 1, 1],
+    baseScale: 1.0
   }
 };
 
@@ -101,8 +87,6 @@ export function getBlueprint(query: string = ''): ProceduralFallback {
   if (q.includes('portal') || q.includes('gate') || q.includes('ring')) return SEMANTIC_BLUEPRINTS.portal;
   if (q.includes('sword') || q.includes('blade') || q.includes('weapon')) return SEMANTIC_BLUEPRINTS.sword;
   if (q.includes('shield') || q.includes('protect')) return SEMANTIC_BLUEPRINTS.shield;
-  if (q.includes('metal') || q.includes('iron') || q.includes('steel')) return SEMANTIC_BLUEPRINTS.metal;
-  if (q.includes('glass') || q.includes('diamond') || q.includes('crystal')) return SEMANTIC_BLUEPRINTS.glass;
   return SEMANTIC_BLUEPRINTS.default;
 }
 

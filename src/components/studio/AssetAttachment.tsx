@@ -13,7 +13,7 @@ const cache = new Map<string, THREE.Group>();
 
 /**
  * AssetAttachment Component.
- * Implements Smart Spatial Scaling and Adaptive Stickiness.
+ * Restored for Natural Proportions and High-Visibility Scaling.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
   const groupRef = useRef<THREE.Group>(null);
@@ -40,8 +40,8 @@ export function AssetAttachment({ effect, anchorData }: any) {
             gltfScene = gltf.scene.clone();
           }
 
-          // GLB NORMALIZATION LOGIC
-          // Compute bounding box to ensure model is unit-sized before semantic scaling
+          // GLB NORMALIZATION (Target: Unit 1.0)
+          // We normalize only to provide a predictable base for semantic multipliers.
           const box = new THREE.Box3().setFromObject(gltfScene);
           const size = new THREE.Vector3();
           box.getSize(size);
@@ -67,26 +67,24 @@ export function AssetAttachment({ effect, anchorData }: any) {
     // 1. RESOLVE SPATIAL POSITION
     const targetPos = resolveAnchor(effect.anchor, anchorData);
     
-    // 2. ADAPTIVE STICKINESS (Lerp)
-    // Head: 0.15 (Stable), Hand: 0.35 (Fast)
+    // 2. ADAPTIVE STICKINESS
     const isHand = effect.anchor.includes('hand');
     const lerpFactor = isHand ? 0.35 : 0.15;
     groupRef.current.position.lerp(targetPos, lerpFactor);
     
-    // 3. SMART SCALING FORMULA
-    // scale = baseScale * effectIntensity * distanceCompensation
+    // 3. REBALANCED SCALE PIPELINE
+    // finalScale = baseScale × intensity
+    // CLAMP: Never collapse below visibility threshold
     const baseScale = effect.params.scale || blueprint.baseScale || 1.0;
     const intensity = effect.params.intensity || 1.0;
     
-    // Distance Factor: Compensate for perspective (landmarks at z move towards camera)
-    // Landmark z is normalized, we use its world z as a heuristic
-    const depthCompensation = Math.max(0.5, 1.0 + (targetPos.z * 0.1));
-    const finalScale = baseScale * intensity * depthCompensation;
+    // Simplified scaling formula to prevent collapsed dimensions
+    const finalScale = Math.max(0.3, baseScale * intensity);
 
-    // Apply to group (procedural or container)
+    // Apply to main group
     groupRef.current.scale.setScalar(finalScale);
 
-    // If model exists, apply normalization factor internally
+    // If GLB model exists, apply the normalization factor internally
     if (modelRef.current) {
       modelRef.current.scale.setScalar(normalizationFactor);
     }
