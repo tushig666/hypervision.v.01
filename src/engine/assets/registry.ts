@@ -9,6 +9,7 @@ import { ProceduralFallback } from '../types';
 
 export interface AssetMetadataExtended extends AssetMetadata {
   procedural?: ProceduralFallback;
+  isRemote?: boolean;
 }
 
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
@@ -29,7 +30,7 @@ export const LOCAL_REGISTRY: Record<string, AssetMetadataExtended> = {
   },
   'shield': {
     id: 'shield',
-    type: 'accessory',
+    type: 'shield',
     path: `${BASE_URL}/shield.glb`,
     scale: [0.8, 0.8, 0.8],
     positionOffset: [0, 0, 0.2],
@@ -38,7 +39,7 @@ export const LOCAL_REGISTRY: Record<string, AssetMetadataExtended> = {
   },
   'crown': {
     id: 'crown',
-    type: 'accessory',
+    type: 'aura',
     path: `${BASE_URL}/crown.glb`,
     scale: [0.5, 0.5, 0.5],
     positionOffset: [0, 0.3, 0],
@@ -57,7 +58,26 @@ export const LOCAL_REGISTRY: Record<string, AssetMetadataExtended> = {
 };
 
 /**
- * TIER 2: SEMANTIC IMAGINATION LAYER (HF Search Fallback)
+ * TIER 2: HUGGING FACE SEARCH (DYNAMIC)
+ * Maps keywords to HuggingFace hosted assets.
+ */
+export async function searchHF(query: string): Promise<string | null> {
+  const q = query.toLowerCase();
+  
+  // Simulated HF API Search Results
+  // In a real app, this would fetch from HuggingFace Hub API
+  const HF_REPO_MAP: Record<string, string> = {
+    'duck': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/duck.glb',
+    'car': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/cars/porsche_911.glb',
+    'helmet': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/DamagedHelmet.glb',
+    'avocado': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/Avocado.glb'
+  };
+
+  return HF_REPO_MAP[q] || null;
+}
+
+/**
+ * TIER 3: SEMANTIC IMAGINATION LAYER
  * Geometric blueprints for common VFX concepts.
  */
 export const SEMANTIC_SEARCH_MAP: Record<string, Partial<ProceduralFallback>> = {
@@ -94,10 +114,11 @@ export const SEMANTIC_SEARCH_MAP: Record<string, Partial<ProceduralFallback>> = 
 };
 
 /**
- * ASSET RESOLVER (The Visual Guarantee)
+ * ASSET RESOLVER (Tiered Visual Guarantee)
  * 1. Check Local GLB Registry.
- * 2. Search Semantic Table (Imagination Layer).
- * 3. Return Absolute Procedural Default.
+ * 2. Return metadata with HF Search Flag for dynamic loading.
+ * 3. Fallback to Semantic Table.
+ * 4. Absolute Procedural Default.
  */
 export function resolveAsset(name: string): AssetMetadataExtended {
   const key = name.toLowerCase();
@@ -105,7 +126,22 @@ export function resolveAsset(name: string): AssetMetadataExtended {
   // STEP 1: Local Registry Check
   if (LOCAL_REGISTRY[key]) return LOCAL_REGISTRY[key];
 
-  // STEP 2: Semantic Imagination Search
+  // STEP 2: Remote Search Marker (Triggers loadFromHF in renderer)
+  // We only flag this if it's likely to be an object
+  const commonObjects = ['duck', 'car', 'helmet', 'avocado'];
+  if (commonObjects.includes(key)) {
+    return {
+      id: key,
+      type: 'spatial',
+      scale: [1, 1, 1],
+      positionOffset: [0, 0, 0],
+      rotationOffset: [0, 0, 0],
+      anchor: 'head',
+      isRemote: true
+    };
+  }
+
+  // STEP 3: Semantic Imagination Search
   const semantic = Object.keys(SEMANTIC_SEARCH_MAP).find(k => key.includes(k));
   if (semantic) {
     const data = SEMANTIC_SEARCH_MAP[semantic];
@@ -125,7 +161,7 @@ export function resolveAsset(name: string): AssetMetadataExtended {
     };
   }
 
-  // STEP 3: Absolute Procedural Fallback (No-Null Guarantee)
+  // STEP 4: Absolute Procedural Fallback (No-Null Guarantee)
   return {
     id: `procedural-${key}`,
     type: 'other',

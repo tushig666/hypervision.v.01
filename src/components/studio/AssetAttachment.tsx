@@ -5,7 +5,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Box, Torus, Cylinder, Plane, Cone } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor, ProceduralFallback } from '@/engine/types';
-import { AssetMetadataExtended } from '@/engine/assets/registry';
+import { AssetMetadataExtended, searchHF } from '@/engine/assets/registry';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
 
@@ -98,6 +98,19 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
 }
 
 /**
+ * HUGGING FACE LOADER
+ * Asynchronously searches and loads models from the HF Hub.
+ */
+async function loadFromHF(query: string, loader: GLTFLoader): Promise<THREE.Group> {
+  const url = await searchHF(query);
+  if (!url) throw new Error(`HF Asset not found for: ${query}`);
+  
+  return new Promise((resolve, reject) => {
+    loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+  });
+}
+
+/**
  * ATOMIC ASSET RENDERER
  * Swaps between Procedural Blueprint and Production GLB.
  * NO EMPTY RESULTS ALLOWED.
@@ -107,32 +120,37 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
 
   useEffect(() => {
-    if (!asset.path) {
-      setStatus('error');
-      return;
-    }
-
     const loader = new GLTFLoader();
-    const timeout = setTimeout(() => {
-      if (status === 'loading') setStatus('error');
-    }, 8000);
+    let isMounted = true;
 
-    loader.load(
-      asset.path,
-      (gltf) => {
-        clearTimeout(timeout);
-        setScene(gltf.scene);
-        setStatus('success');
-      },
-      undefined,
-      () => {
-        clearTimeout(timeout);
-        setStatus('error');
+    const startLoading = async () => {
+      setStatus('loading');
+      try {
+        let loadedScene: THREE.Group;
+
+        // TIER 1/2: REGISTRY OR HF SEARCH
+        if (asset.path) {
+          loadedScene = await new Promise((res, rej) => {
+            loader.load(asset.path!, (g) => res(g.scene), undefined, rej);
+          });
+        } else if (asset.isRemote) {
+          loadedScene = await loadFromHF(asset.id, loader);
+        } else {
+          throw new Error("No path or remote flag");
+        }
+
+        if (isMounted) {
+          setScene(loadedScene);
+          setStatus('success');
+        }
+      } catch (err) {
+        if (isMounted) setStatus('error');
       }
-    );
+    };
 
-    return () => clearTimeout(timeout);
-  }, [asset.path, asset.id]);
+    startLoading();
+    return () => { isMounted = false; };
+  }, [asset.path, asset.id, asset.isRemote]);
 
   // If successfully loaded, return the GLB
   if (status === 'success' && scene) {
