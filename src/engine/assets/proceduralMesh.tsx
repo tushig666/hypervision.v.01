@@ -15,9 +15,10 @@ import { ProceduralFallback } from '../types';
 interface ProceduralMeshProps {
   fallback: ProceduralFallback;
   color?: string;
+  isLoading?: boolean;
 }
 
-export function ProceduralMesh({ fallback, color = '#477aff' }: ProceduralMeshProps) {
+export function ProceduralMesh({ fallback, color = '#477aff', isLoading = false }: ProceduralMeshProps) {
   const groupRef = useRef<THREE.Group>(null);
   
   useFrame(({ clock }) => {
@@ -36,17 +37,24 @@ export function ProceduralMesh({ fallback, color = '#477aff' }: ProceduralMeshPr
         groupRef.current.rotation.y = Math.sin(t * 2) * 0.3;
       }
     }
+    
+    // Pulse effect if loading
+    if (isLoading) {
+      const scale = 1 + Math.sin(t * 10) * 0.05;
+      groupRef.current.scale.set(fallback.scale[0] * scale, fallback.scale[1] * scale, fallback.scale[2] * scale);
+    }
   });
 
-  // HIGH VISIBILITY MATERIAL
+  // HIGH VISIBILITY EMISSIVE MATERIAL
   const material = (
-    <meshBasicMaterial 
+    <meshStandardMaterial 
       color={color} 
-      wireframe={!fallback.modifiers.includes('glow')}
+      emissive={color}
+      emissiveIntensity={isLoading ? 2 : 1}
+      wireframe={isLoading}
       transparent
-      opacity={0.9}
+      opacity={0.8}
       toneMapped={false}
-      depthTest={false}
       side={THREE.DoubleSide}
     />
   );

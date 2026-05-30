@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { resolveAsset, ResolutionResult } from '@/engine/assets/assetResolver';
+import { resolveAsset, getBlueprint, ResolutionResult } from '@/engine/assets/assetResolver';
 import { ProceduralMesh } from '@/engine/assets/proceduralMesh';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
 import * as THREE from 'three';
@@ -54,12 +54,14 @@ const modelCache = GlobalModelCache.getInstance();
 export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
   
-  // PRE-INITIALIZE WITH PROCEDURAL DATA FROM EFFECT STATE IF AVAILABLE
-  const [resolution, setResolution] = useState<ResolutionResult | null>(effect.procedural ? {
+  // 1. INSTANT VISUAL GUARANTEE: Synchronously determine the initial blueprint
+  const initialBlueprint = effect.procedural || getBlueprint(effect.name);
+  
+  const [resolution, setResolution] = useState<ResolutionResult>({
     url: null,
-    procedural: effect.procedural,
+    procedural: initialBlueprint,
     type: 'procedural'
-  } : null);
+  });
   
   const [model, setModel] = useState<THREE.Group | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +85,7 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
               setModel(loadedModel.clone());
             }
           } catch (err) {
-            console.warn(`[AssetAttachment] Failed to load GLB for ${effect.name}, falling back to procedural.`);
+            console.warn(`[AssetAttachment] Failed to load GLB for ${effect.name}, staying on procedural.`);
           }
         }
       } catch (err) {
@@ -101,7 +103,6 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
   useFrame(() => {
     if (!groupRef.current) return;
     
-    // Safety check for invalid positions
     const targetX = anchorData?.x ?? 0;
     const targetY = anchorData?.y ?? 0;
     const targetZ = anchorData?.z ?? 0;
@@ -116,30 +117,26 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
         groupRef.current.quaternion.slerp(targetQuat, 0.25);
       }
     } else {
-      // Return to screen center (Spatial Beacon mode)
-      groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
+      // SPATIAL BEACON MODE: Return to origin if tracking lost
+      groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.05);
       groupRef.current.rotation.y += 0.01;
     }
   });
 
   return (
     <group ref={groupRef}>
-      {/* 1. VISUAL GUARANTEE: Show Procedural Mesh while loading OR if model resolution fails */}
-      {(!model || loading) && resolution && (
-        <ProceduralMesh fallback={resolution.procedural} color={effect.params.color} />
+      {/* 2. LAYERED RENDERING: Procedural mesh is the base guarantee */}
+      {(!model || loading) && (
+        <ProceduralMesh 
+          fallback={resolution.procedural} 
+          color={effect.params.color} 
+          isLoading={loading}
+        />
       )}
 
-      {/* 2. GLB RENDERER: Show high-fidelity model once loaded */}
+      {/* 3. GLB OVERLAY: Only render if model is successfully fetched */}
       {model && !loading && (
         <primitive object={model} />
-      )}
-
-      {/* 3. SAFETY FALLBACK: If resolution is totally missing, show high-contrast beacon */}
-      {!resolution && !model && (
-        <ProceduralMesh 
-          fallback={{ shape: 'box', modifiers: ['glow', 'rotation'], anchorOffset: [0,0,0], scale: [0.5,0.5,0.5] }} 
-          color="#ff00ff" 
-        />
       )}
     </group>
   );

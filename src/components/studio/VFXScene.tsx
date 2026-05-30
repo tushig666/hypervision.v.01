@@ -1,63 +1,32 @@
-
 "use client";
 
-import React, { useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import React from 'react';
 import { AssetAttachment } from './AssetAttachment';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
-import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
-import * as THREE from 'three';
-
-/**
- * DEEP SCENE GRAPH AUDITOR
- * Performs a live traversal of the THREE.Scene to verify the presence of meshes.
- */
-function SceneForensics() {
-  const { scene, gl, camera } = useThree();
-  const { addLog } = useStudioActions();
-  const frameCount = useRef(0);
-
-  useFrame(() => {
-    frameCount.current++;
-    if (frameCount.current >= 120) { // Every ~2 seconds
-      frameCount.current = 0;
-      
-      let meshCount = 0;
-      let groupCount = 0;
-      
-      scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) meshCount++;
-        if (obj instanceof THREE.Group) groupCount++;
-      });
-
-      const auditMsg = `[SceneAudit] SceneChildren: ${scene.children.length} | Groups: ${groupCount} | Meshes: ${meshCount} | DrawCalls: ${gl.info.render.calls}`;
-      const camMsg = `[CamAudit] Pos: [${camera.position.x.toFixed(2)}, ${camera.position.y.toFixed(2)}, ${camera.position.z.toFixed(2)}]`;
-      
-      addLog(auditMsg, 'info');
-      addLog(camMsg, 'info');
-    }
-  });
-
-  return null;
-}
+import { useStudioStore } from '@/hooks/use-studio-store';
 
 /**
  * VFXScene Component.
  * Orchestrates the rendering of all active visual effects.
+ * Guaranteed to mount every effect in the activeEffects state.
  */
 export function VFXScene() {
   const activeEffects = useStudioStore(state => state.activeEffects) as VFXEffect[];
   const anchors = useStudioStore(state => state.anchors) as Record<string, TrackingAnchor>;
   const debugMode = useStudioStore(state => state.debugMode) as boolean;
 
+  // Scene-wide illumination ensures every object is visible
   return (
     <>
       <ambientLight intensity={1.5} />
       <pointLight position={[10, 10, 10]} intensity={2} />
       
-      <SceneForensics />
-
-      {activeEffects && activeEffects.map((effect) => (
+      {/* 
+        CRITICAL: We map over activeEffects directly. 
+        AssetAttachment is designed to handle its own loading/fallback state 
+        to ensure zero-latency visual feedback.
+      */}
+      {activeEffects.map((effect) => (
         <AssetAttachment 
           key={effect.id}
           effect={effect}

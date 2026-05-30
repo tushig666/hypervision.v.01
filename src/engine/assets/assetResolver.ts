@@ -3,7 +3,7 @@
 /**
  * @fileOverview Asset Resolution Orchestrator.
  * Implements the 3-Layer logic: Local -> HF Hub -> Procedural.
- * Hardened to guarantee a visual result for every valid semantic concept.
+ * Guaranteed to provide a synchronous blueprint for immediate rendering.
  */
 
 import { LOCAL_REGISTRY } from './registry';
@@ -54,7 +54,7 @@ const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
     scale: [0.8, 0.8, 0.2]
   },
   default: {
-    shape: 'custom',
+    shape: 'box',
     modifiers: ['glow', 'rotation', 'orbit'],
     anchorOffset: [0, 0, 0],
     scale: [0.5, 0.5, 0.5]
@@ -62,11 +62,11 @@ const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
 };
 
 /**
- * Fuzzy Semantic Matcher.
- * Maps descriptive concepts to core blueprints.
+ * Synchronous Semantic Blueprint Lookup.
+ * Essential for Layer 3 "Instant Visibility" guarantee.
  */
-function getBlueprint(query: string): ProceduralFallback {
-  const q = query.toLowerCase();
+export function getBlueprint(query: string = ''): ProceduralFallback {
+  const q = query.toLowerCase().trim();
   if (q.includes('crown') || q.includes('king') || q.includes('tiara')) return SEMANTIC_BLUEPRINTS.crown;
   if (q.includes('wing') || q.includes('angel') || q.includes('bird')) return SEMANTIC_BLUEPRINTS.wings;
   if (q.includes('cigarette') || q.includes('cigar') || q.includes('smoking')) return SEMANTIC_BLUEPRINTS.cigarette;
@@ -76,11 +76,15 @@ function getBlueprint(query: string): ProceduralFallback {
   return SEMANTIC_BLUEPRINTS.default;
 }
 
+/**
+ * Asynchronous Asset Resolution.
+ * Attempts high-fidelity assets before confirming procedural fallback.
+ */
 export async function resolveAsset(name: string): Promise<ResolutionResult> {
   const query = name.toLowerCase().trim();
   const blueprint = getBlueprint(query);
 
-  // LAYER 1: LOCAL REGISTRY (Exact match)
+  // LAYER 1: LOCAL REGISTRY
   const local = LOCAL_REGISTRY[query];
   if (local && local.path) {
     return {
@@ -90,17 +94,21 @@ export async function resolveAsset(name: string): Promise<ResolutionResult> {
     };
   }
 
-  // LAYER 2: HUGGINGFACE HUB (Fuzzy match via API)
-  const hfUrl = await hfLoader.search(query);
-  if (hfUrl) {
-    return {
-      url: hfUrl,
-      procedural: blueprint,
-      type: 'remote'
-    };
+  // LAYER 2: HUGGINGFACE HUB
+  try {
+    const hfUrl = await hfLoader.search(query);
+    if (hfUrl) {
+      return {
+        url: hfUrl,
+        procedural: blueprint,
+        type: 'remote'
+      };
+    }
+  } catch (err) {
+    console.warn(`[AssetResolver] HF Search failed for ${query}, falling back to Layer 3.`);
   }
 
-  // LAYER 3: PROCEDURAL FALLBACK (Imagination Layer)
+  // LAYER 3: PROCEDURAL FALLBACK (Deterministic)
   return {
     url: null,
     procedural: blueprint,
