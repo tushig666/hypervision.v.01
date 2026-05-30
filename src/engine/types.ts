@@ -58,7 +58,8 @@ export interface ProceduralFallback {
   modifiers: ('spikes' | 'glow' | 'rotation' | 'orbit' | 'animate' | 'smoke')[];
   anchorOffset: [number, number, number];
   scale: [number, number, number];
-  baseScale: number; // Added for Smart Scaling
+  baseScale: number;
+  semanticScale?: number;
 }
 
 export interface VFXEffect {

@@ -2,7 +2,7 @@
 
 /**
  * @fileOverview Asset Resolution Orchestrator.
- * Simplified for Deterministic Scaling Pipeline.
+ * Implements Rebalanced Semantic Scaling Table for AR Stability.
  */
 
 import { LOCAL_REGISTRY } from './registry';
@@ -16,8 +16,9 @@ export interface ResolutionResult {
 }
 
 /**
- * SIMPLIFIED BLUEPRINTS
- * baseScale now represents the "Intrinsic Dimension" of the procedural shape.
+ * REBALANCED SEMANTIC BLUEPRINTS
+ * baseScale: Geometric fallback size.
+ * semanticScale: Real-world perceptual multiplier.
  */
 const PROCEDURAL_BLUEPRINTS: Record<string, ProceduralFallback> = {
   crown: {
@@ -25,56 +26,64 @@ const PROCEDURAL_BLUEPRINTS: Record<string, ProceduralFallback> = {
     modifiers: ['spikes', 'glow', 'orbit'],
     anchorOffset: [0, 0.1, 0],
     scale: [1, 1, 1],
-    baseScale: 0.6 
+    baseScale: 0.25,
+    semanticScale: 2.0
   },
   wings: {
     shape: 'plane',
     modifiers: ['glow', 'animate'],
     anchorOffset: [0, 0, -0.1],
     scale: [1, 1, 1],
-    baseScale: 1.0 
+    baseScale: 1.0,
+    semanticScale: 3.0
   },
   cigarette: {
     shape: 'cigarette',
     modifiers: ['glow', 'smoke'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 0.1 
+    baseScale: 0.1,
+    semanticScale: 0.8
   },
   smoke: {
     shape: 'custom',
     modifiers: ['smoke', 'glow'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 0.5
+    baseScale: 0.5,
+    semanticScale: 2.0
   },
   portal: {
     shape: 'torus',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 1.0
+    baseScale: 1.0,
+    semanticScale: 1.5
   },
   sword: {
     shape: 'cylinder',
     modifiers: ['glow', 'rotation'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 0.8
+    baseScale: 0.8,
+    semanticScale: 1.0
   },
   shield: {
     shape: 'torus',
     modifiers: ['glow'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 0.6
+    baseScale: 0.6,
+    semanticScale: 1.0
   },
   default: {
     shape: 'box',
     modifiers: ['glow', 'rotation', 'orbit'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1],
-    baseScale: 0.5
+    baseScale: 0.5,
+    semanticScale: 1.0
   }
 };
 

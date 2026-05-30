@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { resolveAsset, getBlueprint } from '@/engine/assets/assetResolver';
 import { ProceduralMesh } from '@/engine/assets/proceduralMesh';
 import { resolveAnchor } from '@/engine/anchors/anchorResolver';
@@ -12,25 +12,11 @@ const loader = new GLTFLoader();
 const cache = new Map<string, THREE.Group>();
 
 /**
- * DETERMINISTIC AR REFERENCE TABLE (Meters)
- * Based on average human anthropometric data.
- */
-const ANCHOR_REFERENCE_MAP: Record<string, number> = {
-  head: 0.25,      // Head width
-  hand: 0.18,      // Palm width
-  left_hand: 0.18,
-  right_hand: 0.18,
-  back: 0.5,       // Upper torso width
-  body: 0.5,
-  world: 1.0,
-  default: 0.25
-};
-
-/**
  * AssetAttachment Component.
- * Implements deterministic geometry-based scaling for GLB and Procedural assets.
+ * Implements Dual-Layer Scaling: World Scale + Visual Scale.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
+  const { camera } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const modelRef = useRef<THREE.Group>(null);
   const [model, setModel] = useState<THREE.Group | null>(null);
@@ -55,15 +41,12 @@ export function AssetAttachment({ effect, anchorData }: any) {
             gltfScene = gltf.scene.clone();
           }
 
-          // CRITICAL: Ensure world matrix is updated before measurement
-          // This handles nested transforms in complex models like wings/crowns
+          // 1. WORLD SCALE CALCULATION
           gltfScene.updateMatrixWorld(true);
-          
           const box = new THREE.Box3().setFromObject(gltfScene);
           const size = new THREE.Vector3();
           box.getSize(size);
           
-          // Calculate max dimension across all axes for proportional normalization
           const maxDim = Math.max(size.x, size.y, size.z) || 1;
           
           if (mounted) {
@@ -86,30 +69,35 @@ export function AssetAttachment({ effect, anchorData }: any) {
     
     // 1. RESOLVE SPATIAL POSITION
     const targetPos = resolveAnchor(effect.anchor, anchorData);
-    
-    // 2. APPLY STABILIZED LERP (Head is stickier, hands are faster)
     const isHand = effect.anchor.includes('hand');
     const lerpFactor = isHand ? 0.35 : 0.15;
     groupRef.current.position.lerp(targetPos, lerpFactor);
     
-    // 3. DETERMINISTIC GEOMETRY SCALING
-    // Formula: finalScale = anchorReferenceSize / modelMaxDimension
-    const anchorRefSize = ANCHOR_REFERENCE_MAP[effect.anchor] || ANCHOR_REFERENCE_MAP.default;
-    
-    // Use blueprint baseScale for procedural, or calculated maxDim for GLB
+    // 2. WORLD SCALE (Geometric Integrity)
     const currentMaxDim = model ? modelMaxDim : (blueprint.baseScale || 1.0);
+    // Only normalize extreme cases (> 2m)
+    const worldScale = currentMaxDim > 2.0 ? 1.0 / currentMaxDim : 1.0;
+
+    // 3. VISUAL SCALE (Semantic + Intensity)
+    const semanticScale = blueprint.semanticScale || 1.0;
+    const intensityFactor = effect.params.intensity || 1.0;
+
+    // 4. DISTANCE NORMALIZATION (Stability across depth)
+    const dist = camera.position.distanceTo(groupRef.current.position);
+    const distanceFactor = Math.max(dist / 5, 0.5); // Baseline at 5 units
+
+    // 5. COMPOSITE FINAL SCALE
+    let finalScale = worldScale * semanticScale * intensityFactor * distanceFactor;
     
-    let computedScale = anchorRefSize / currentMaxDim;
+    // Safety clamp to prevent rendering collapse
+    finalScale = Math.min(Math.max(finalScale, 0.3), 10.0);
 
-    // 4. SAFETY CLAMP (Prevent collapse or explosion)
-    computedScale = Math.min(Math.max(computedScale, 0.3), 5.0);
-
-    groupRef.current.scale.setScalar(computedScale);
+    groupRef.current.scale.setScalar(finalScale);
   });
 
   return (
     <group ref={groupRef}>
-      {/* Layer 1: Immediate procedural fallback (Guarantees no empty scene) */}
+      {/* Procedural Fallback Layer */}
       <ProceduralMesh 
         fallback={blueprint} 
         color={effect.params.color} 
@@ -118,7 +106,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
         glow={effect.params.glow}
       />
       
-      {/* Layer 2: High-fidelity GLB (Replaces fallback once loaded) */}
+      {/* High-Fidelity GLB Layer */}
       {model && (
         <group ref={modelRef}>
           <primitive object={model} />
