@@ -92,9 +92,10 @@ export function Viewport({
        * COORDINATE TRANSFORMATION (Normalized -> World)
        * Maps MediaPipe [0,1] to Three.js world space.
        * FOV 50 at distance 5 yields ~4.6 visible height units.
+       * Mirroring: MediaPipe 0 (left) maps to Three.js +X (right) for mirrored display.
        */
       const mapLM = (lm: any) => ({
-        x: (lm.x - 0.5) * -8.2, // Horizontal scaling (inverted for front camera)
+        x: (0.5 - lm.x) * 8.2, // Corrected: Screen Space X mapping for mirrored view
         y: (0.5 - lm.y) * 4.6,  // Vertical scaling (inverted: 0 is top)
         z: (lm.z || 0) * -2.5   // Depth scaling
       });
@@ -108,8 +109,10 @@ export function Viewport({
         if (h?.landmarks) {
           h.landmarks.forEach((lms, i) => {
             const side = h.handedness[i]?.[0]?.categoryName.toLowerCase() || 'right';
+            // Swap labels for mirrored view logic
+            const correctedSide = side === 'left' ? 'right' : 'left';
             if (lms[0]) { 
-              anchors[`${side}_hand`] = { ...mapLM(lms[0]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
+              anchors[`${correctedSide}_hand`] = { ...mapLM(lms[0]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
             }
           });
         }
@@ -198,7 +201,7 @@ export function Viewport({
         ref={videoRef}
         src={videoUrl || undefined}
         autoPlay muted loop playsInline 
-        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${mediaSource ? 'opacity-80' : 'opacity-0'}`}
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 -scale-x-100 ${mediaSource ? 'opacity-80' : 'opacity-0'}`}
       />
 
       <AnimatePresence>
