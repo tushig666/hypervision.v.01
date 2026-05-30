@@ -39,7 +39,7 @@ export function Viewport({
   const requestRef = useRef<number>(null);
 
   useEffect(() => {
-    // Silence non-fatal delegate logs
+    // Filter informational noise from vision engine
     const originalError = console.error;
     console.error = (...args: any[]) => {
       if (args[0] && typeof args[0] === 'string' && (args[0].includes('XNNPACK') || args[0].includes('delegate'))) return;
@@ -88,16 +88,16 @@ export function Viewport({
       const ts = performance.now();
       const anchors: any = {};
       
-      /**
-       * COORDINATE TRANSFORMATION (Normalized -> World)
-       * Maps MediaPipe [0,1] to Three.js world space.
-       * FOV 50 at distance 5 yields ~4.6 visible height units.
-       * Mirroring: MediaPipe 0 (left) maps to Three.js +X (right) for mirrored display.
-       */
+      // DYNAMIC FRUSTUM CALCULATION
+      // FOV 50 at dist 5 yields specific world units
+      const aspect = videoRef.current.videoWidth / videoRef.current.videoHeight;
+      const vHeight = 2 * 5 * Math.tan((50 * Math.PI) / 360);
+      const vWidth = vHeight * aspect;
+
       const mapLM = (lm: any) => ({
-        x: (0.5 - lm.x) * 8.2, // Corrected: Screen Space X mapping for mirrored view
-        y: (0.5 - lm.y) * 4.6,  // Vertical scaling (inverted: 0 is top)
-        z: (lm.z || 0) * -2.5   // Depth scaling
+        x: (0.5 - lm.x) * vWidth, 
+        y: (0.5 - lm.y) * vHeight,
+        z: (lm.z || 0) * -2.0 // Stabilized depth
       });
 
       try {
@@ -105,40 +105,42 @@ export function Viewport({
         const p = tasksRef.current.poses?.detectForVideo(videoRef.current, ts);
         const f = tasksRef.current.faces?.detectForVideo(videoRef.current, ts);
 
-        // 1. HAND ANCHOR (Landmark 0 = Wrist)
+        // 1. PALM-CENTER HAND ANCHOR
         if (h?.landmarks) {
           h.landmarks.forEach((lms, i) => {
             const side = h.handedness[i]?.[0]?.categoryName.toLowerCase() || 'right';
-            // Swap labels for mirrored view logic
-            const correctedSide = side === 'left' ? 'right' : 'left';
-            if (lms[0]) { 
-              anchors[`${correctedSide}_hand`] = { ...mapLM(lms[0]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
+            const correctedSide = side === 'left' ? 'right' : 'left'; // Mirror logic
+            
+            // Average of wrist(0) and middle-MCP(9) for "Stickiness"
+            if (lms[0] && lms[9]) { 
+              const palmCenter = {
+                x: (lms[0].x + lms[9].x) / 2,
+                y: (lms[0].y + lms[9].y) / 2,
+                z: (lms[0].z + lms[9].z) / 2
+              };
+              anchors[`${correctedSide}_hand`] = { ...mapLM(palmCenter), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
             }
           });
         }
         
-        // 2. FACE ANCHOR (Landmark 1 = Nose Tip)
+        // 2. FOREHEAD FACE ANCHOR (Landmark 10 = Top center forehead)
         if (f?.faceLandmarks?.[0]) {
-          const noseTip = f.faceLandmarks[0][1]; 
-          if (noseTip) {
-            anchors['head'] = { ...mapLM(noseTip), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
+          const forehead = f.faceLandmarks[0][10]; 
+          if (forehead) {
+            anchors['head'] = { ...mapLM(forehead), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
           }
         }
 
-        // 3. POSE ANCHOR (Shoulder Midpoint for Back)
+        // 3. SHOULDER MIDPOINT POSE ANCHOR
         if (p?.landmarks?.[0]) {
           const l = p.landmarks[0];
           if (l[11] && l[12]) {
-            anchors['back'] = { 
-              ...mapLM({ 
-                x: (l[11].x + l[12].x) / 2, 
-                y: (l[11].y + l[12].y) / 2, 
-                z: (l[11].z + l[12].z) / 2 
-              }), 
-              confidence: 0.8, 
-              lastUpdate: Date.now(), 
-              type: 'back' 
+            const shoulderMid = { 
+              x: (l[11].x + l[12].x) / 2, 
+              y: (l[11].y + l[12].y) / 2, 
+              z: (l[11].z + l[12].z) / 2 
             };
+            anchors['back'] = { ...mapLM(shoulderMid), confidence: 0.8, lastUpdate: Date.now(), type: 'back' };
           }
         }
 

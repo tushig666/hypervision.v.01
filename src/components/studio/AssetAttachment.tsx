@@ -14,8 +14,7 @@ const cache = new Map<string, THREE.Group>();
 
 /**
  * AssetAttachment Component.
- * Pins a 3D effect to a tracked human landmark.
- * Implements smooth lerping and persistent fallback visibility.
+ * Pins a 3D effect to a tracked human landmark with perfect stickiness.
  */
 export function AssetAttachment({ effect, anchorData }: any) {
   const groupRef = useRef<THREE.Group>(null);
@@ -55,15 +54,20 @@ export function AssetAttachment({ effect, anchorData }: any) {
     // 1. RESOLVE SPATIAL POSITION
     const targetPos = resolveAnchor(effect.anchor, anchorData);
     
-    // 2. STABILIZATION (Lerp)
-    // We use a responsive 0.2 factor for low latency and high stability.
-    groupRef.current.position.lerp(targetPos, 0.2);
+    // 2. ADAPTIVE LERPING (Stickiness System)
+    // Faster lerping for hands (0.35) to prevent lag.
+    // Slower lerping for head (0.2) to prevent jitter.
+    const isHand = effect.anchor.includes('hand');
+    const lerpFactor = isHand ? 0.35 : 0.2;
     
-    // 3. IDLE ROTATION IF TRACKING IS LOST
+    groupRef.current.position.lerp(targetPos, lerpFactor);
+    
+    // 3. STABILIZATION
     if (!anchorData || anchorData.confidence < 0.4) {
+      // Idle animation when tracking is lost
       groupRef.current.rotation.y += 0.01;
     } else {
-      // Gentle orientation towards center
+      // Face objects toward center slightly for better visibility
       groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, 0, 0.1);
     }
   });
@@ -71,7 +75,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
   return (
     <group ref={groupRef}>
       {/* 
-        LAYER 3 GUARANTEE: 
+        VISUAL GUARANTEE: 
         Always render procedural mesh while loading or as fallback. 
       */}
       <ProceduralMesh 
@@ -79,7 +83,7 @@ export function AssetAttachment({ effect, anchorData }: any) {
         color={effect.params.color} 
         isLoading={loading && !model}
       />
-      {/* LAYER 1/2: High-fidelity GLB model */}
+      {/* High-fidelity GLB model */}
       {model && <primitive object={model} />}
     </group>
   );
