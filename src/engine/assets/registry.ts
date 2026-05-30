@@ -1,7 +1,7 @@
 
 /**
- * @fileOverview Semantic Asset Layer & Registry.
- * Ensures every intent has a visual representation (GLB or Procedural).
+ * @fileOverview Tiered Asset Resolution Engine.
+ * Ensures every intent has a visual representation (GLB, Semantic, or Default).
  */
 
 import { AssetMetadata } from './registry.types';
@@ -13,7 +13,11 @@ export interface AssetMetadataExtended extends AssetMetadata {
 
 const BASE_URL = 'https://vazxmixjsiawhamofees.supabase.co/storage/v1/object/public/models';
 
-export const ASSET_REGISTRY: Record<string, AssetMetadataExtended> = {
+/**
+ * TIER 1: LOCAL REGISTRY
+ * Verified Production-Grade GLB Assets.
+ */
+export const LOCAL_REGISTRY: Record<string, AssetMetadataExtended> = {
   'sword': {
     id: 'sword',
     type: 'weapon',
@@ -53,9 +57,10 @@ export const ASSET_REGISTRY: Record<string, AssetMetadataExtended> = {
 };
 
 /**
- * AI IMAGINATION LAYER (Semantic Mapping Table)
+ * TIER 2: SEMANTIC IMAGINATION LAYER (HF Search Fallback)
+ * Geometric blueprints for common VFX concepts.
  */
-export const semanticMap: Record<string, Partial<ProceduralFallback>> = {
+export const SEMANTIC_SEARCH_MAP: Record<string, Partial<ProceduralFallback>> = {
   crown: {
     shape: "torus",
     modifiers: ["spikes", "glow", "orbit"],
@@ -79,32 +84,38 @@ export const semanticMap: Record<string, Partial<ProceduralFallback>> = {
     modifiers: ["glow", "rotation"],
     anchorOffset: [0, 0, 0],
     scale: [1.2, 1.2, 0.1]
+  },
+  aura: {
+    shape: "torus",
+    modifiers: ["glow", "orbit", "rotation"],
+    anchorOffset: [0, 0, 0],
+    scale: [0.8, 0.8, 0.8]
   }
 };
 
 /**
- * ASSET RESOLVER (The Engine's Imagination)
- * 1. Check GLB Registry
- * 2. Check Semantic Imagination Table
- * 3. Return Absolute Default Mesh
+ * ASSET RESOLVER (The Visual Guarantee)
+ * 1. Check Local GLB Registry.
+ * 2. Search Semantic Table (Imagination Layer).
+ * 3. Return Absolute Procedural Default.
  */
-export function resolveAsset(assetKey: string): AssetMetadataExtended {
-  const key = assetKey.toLowerCase();
+export function resolveAsset(name: string): AssetMetadataExtended {
+  const key = name.toLowerCase();
   
-  // STEP 3.1: GLB Check
-  if (ASSET_REGISTRY[key]) return ASSET_REGISTRY[key];
+  // STEP 1: Local Registry Check
+  if (LOCAL_REGISTRY[key]) return LOCAL_REGISTRY[key];
 
-  // STEP 3.2: Semantic Imagination Check
-  const semantic = Object.keys(semanticMap).find(k => key.includes(k));
+  // STEP 2: Semantic Imagination Search
+  const semantic = Object.keys(SEMANTIC_SEARCH_MAP).find(k => key.includes(k));
   if (semantic) {
-    const data = semanticMap[semantic];
+    const data = SEMANTIC_SEARCH_MAP[semantic];
     return {
       id: key,
       type: 'spatial',
       scale: [1, 1, 1],
       positionOffset: [0, 0, 0],
       rotationOffset: [0, 0, 0],
-      anchor: 'head', // Default anchor for unknown semantic matches
+      anchor: 'head',
       procedural: {
         shape: data.shape || 'box',
         modifiers: data.modifiers || ['glow'],
@@ -114,17 +125,17 @@ export function resolveAsset(assetKey: string): AssetMetadataExtended {
     };
   }
 
-  // STEP 3.3: Absolute Default Mesh (The Spatial Beacon)
+  // STEP 3: Absolute Procedural Fallback (No-Null Guarantee)
   return {
-    id: 'spatial-beacon',
-    type: 'spatial',
+    id: `procedural-${key}`,
+    type: 'other',
     scale: [1, 1, 1],
     positionOffset: [0, 0, 0],
     rotationOffset: [0, 0, 0],
     anchor: 'head',
     procedural: {
-      shape: 'torus',
-      modifiers: ['glow', 'orbit'],
+      shape: 'box',
+      modifiers: ['glow', 'rotation'],
       anchorOffset: [0, 0, 0],
       scale: [0.2, 0.2, 0.2]
     }

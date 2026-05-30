@@ -6,7 +6,6 @@ import { useFrame } from '@react-three/fiber';
 import { Box, Torus, Cylinder, Plane, Cone } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor, ProceduralFallback } from '@/engine/types';
 import { AssetMetadataExtended } from '@/engine/assets/registry';
-import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
 
@@ -18,9 +17,9 @@ interface AssetAttachmentProps {
 }
 
 /**
- * PROCEDURAL FALLBACK RENDERER
- * Generates visible geometry when GLBs are offline or missing.
- * NO EMPTY RESULTS ALLOWED.
+ * PROCEDURAL RENDERER
+ * Renders primitive geometry based on semantic blueprints.
+ * Guarantees visual output even without GLB assets.
  */
 function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback, effect: VFXEffect }) {
   const meshRef = useRef<THREE.Group>(null);
@@ -48,7 +47,7 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
       transparent
       opacity={effect.params.glow || 0.8}
       toneMapped={false}
-      depthTest={false} // Ensure it shows through the video layer if needed
+      depthTest={false}
     />
   );
 
@@ -100,7 +99,7 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
 
 /**
  * ATOMIC ASSET RENDERER
- * Swaps between Procedural Fallback and GLB Model.
+ * Swaps between Procedural Blueprint and Production GLB.
  * NO EMPTY RESULTS ALLOWED.
  */
 function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect: VFXEffect }) {
@@ -108,7 +107,6 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
 
   useEffect(() => {
-    // If there is no path, we are in procedural mode already
     if (!asset.path) {
       setStatus('error');
       return;
@@ -116,10 +114,8 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
 
     const loader = new GLTFLoader();
     const timeout = setTimeout(() => {
-      if (status === 'loading') {
-        setStatus('error');
-      }
-    }, 5000);
+      if (status === 'loading') setStatus('error');
+    }, 8000);
 
     loader.load(
       asset.path,
@@ -138,7 +134,7 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
     return () => clearTimeout(timeout);
   }, [asset.path, asset.id]);
 
-  // If loading or success with scene, return the model
+  // If successfully loaded, return the GLB
   if (status === 'success' && scene) {
     const clone = scene.clone();
     clone.scale.set(...asset.scale);
@@ -159,15 +155,17 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
     return <primitive object={clone} />;
   }
 
-  // ABSOLUTE VISUAL GUARANTEE: Never return null
+  // FALLBACK GUARANTEE: Render procedural blueprint if GLB is loading or failed
+  const proceduralData = asset.procedural || { 
+    shape: 'box', 
+    modifiers: ['glow', 'rotation'], 
+    anchorOffset: [0,0,0], 
+    scale: [0.3, 0.3, 0.3] 
+  };
+
   return (
     <ProceduralRenderer 
-      fallback={asset.procedural || { 
-        shape: 'box', 
-        modifiers: ['glow', 'rotation'], 
-        anchorOffset: [0,0,0], 
-        scale: [0.5, 0.5, 0.5] 
-      }} 
+      fallback={proceduralData} 
       effect={effect} 
     />
   );
@@ -188,12 +186,12 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         const targetQuat = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
         groupRef.current.quaternion.slerp(targetQuat, 0.2);
       }
-      groupRef.current.visible = true;
     } else {
       // Diagnostic position at center - ALWAYS VISIBLE if tracking is lost
       groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
-      groupRef.current.visible = true; 
     }
+    
+    groupRef.current.visible = true; 
   });
 
   return (
