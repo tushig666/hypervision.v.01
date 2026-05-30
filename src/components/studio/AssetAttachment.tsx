@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useRef, useState, useMemo, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Box, Torus, Cylinder, Plane, Cone } from '@react-three/drei';
 import { VFXEffect, TrackingAnchor, ProceduralFallback } from '@/engine/types';
@@ -33,7 +33,7 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
     }
     if (fallback.modifiers.includes('orbit')) {
       meshRef.current.rotation.z += 0.01;
-      meshRef.current.position.y += Math.sin(t * 2) * 0.001;
+      meshRef.current.position.y += Math.sin(t * 2) * 0.05;
     }
     if (fallback.modifiers.includes('animate') && fallback.shape === 'plane') {
       meshRef.current.rotation.y = Math.sin(t * 2) * 0.2;
@@ -42,16 +42,16 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
 
   const material = (
     <meshBasicMaterial 
-      color={effect.params.color} 
+      color={effect.params.color || '#477aff'} 
       wireframe={!fallback.modifiers.includes('glow')}
       transparent
-      opacity={effect.params.glow}
+      opacity={effect.params.glow || 0.8}
       toneMapped={false}
     />
   );
 
   return (
-    <group ref={meshRef} position={fallback.anchorOffset}>
+    <group ref={meshRef} position={fallback.anchorOffset} scale={fallback.scale}>
       {fallback.shape === 'torus' && (
         <>
           <Torus args={[0.3, 0.02, 16, 100]}>
@@ -86,6 +86,11 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
           {material}
         </Box>
       )}
+      {fallback.shape === 'custom' && (
+        <Box args={[0.2, 0.2, 0.2]}>
+          {material}
+        </Box>
+      )}
     </group>
   );
 }
@@ -93,6 +98,7 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
 /**
  * ATOMIC ASSET RENDERER
  * Swaps between Procedural Fallback and GLB Model.
+ * NO EMPTY RESULTS ALLOWED.
  */
 function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
@@ -106,18 +112,29 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
     }
 
     const loader = new GLTFLoader();
+    const timeout = setTimeout(() => {
+      if (status === 'loading') {
+        setStatus('error');
+        addLog?.(`[Asset] Load timeout for ${asset.id}. Falling back.`, 'warn');
+      }
+    }, 5000);
+
     loader.load(
       asset.path,
       (gltf) => {
+        clearTimeout(timeout);
         setScene(gltf.scene);
         setStatus('success');
       },
       undefined,
       () => {
+        clearTimeout(timeout);
         setStatus('error');
-        addLog?.(`[Asset] Load error for ${asset.id}. Falling back to procedural.`, 'warn');
+        addLog?.(`[Asset] Load error for ${asset.id}. Falling back.`, 'warn');
       }
     );
+
+    return () => clearTimeout(timeout);
   }, [asset.path, asset.id, addLog]);
 
   if (status === 'success' && scene) {
@@ -129,7 +146,7 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
     clone.traverse((child: any) => {
       if (child instanceof THREE.Mesh) {
         child.material = new THREE.MeshBasicMaterial({
-          color: effect.params.color,
+          color: effect.params.color || '#477aff',
           transparent: true,
           opacity: 0.8,
           wireframe: false
@@ -139,8 +156,18 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEff
     return <primitive object={clone} />;
   }
 
-  // Guaranteed Visual Fallback
-  return <ProceduralRenderer fallback={asset.procedural || { shape: 'box', modifiers: ['glow'], anchorOffset: [0,0,0], scale: [1,1,1] }} effect={effect} />;
+  // ABSOLUTE VISUAL GUARANTEE
+  return (
+    <ProceduralRenderer 
+      fallback={asset.procedural || { 
+        shape: 'box', 
+        modifiers: ['glow', 'rotation'], 
+        anchorOffset: [0,0,0], 
+        scale: [0.5, 0.5, 0.5] 
+      }} 
+      effect={effect} 
+    />
+  );
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
@@ -148,17 +175,21 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   
   useFrame(() => {
     if (!groupRef.current) return;
+    
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
-      groupRef.current.position.set(anchorData.x, anchorData.y, anchorData.z);
+      // Smooth tracking LERP
+      groupRef.current.position.lerp(new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z), 0.2);
+      
       if (anchorData.rotation) {
-        groupRef.current.quaternion.set(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
+        const targetQuat = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
+        groupRef.current.quaternion.slerp(targetQuat, 0.2);
       }
       groupRef.current.visible = true;
     } else {
-      // Diagnostic position at center
-      groupRef.current.position.set(0, 0, 0);
+      // Diagnostic position at center - ALWAYS VISIBLE if tracking is lost
+      groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
       groupRef.current.visible = true; 
     }
   });
