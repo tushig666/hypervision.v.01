@@ -5,7 +5,6 @@ import React, { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { AssetAttachment } from './AssetAttachment';
 import { VFXEffect, TrackingAnchor } from '@/engine/types';
-import { resolveAsset } from '@/engine/assets/registry';
 import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 
@@ -36,9 +35,6 @@ function SceneForensics() {
       
       addLog(auditMsg, 'info');
       addLog(camMsg, 'info');
-      
-      console.debug(auditMsg);
-      console.debug('Full Scene Graph:', scene);
     }
   });
 
@@ -61,30 +57,14 @@ export function VFXScene() {
       
       <SceneForensics />
 
-      {activeEffects && activeEffects.map((effect) => {
-        const asset = resolveAsset(effect.name);
-        
-        // Final fallback metadata if registry resolution fails
-        const fallbackAsset = {
-          id: effect.name,
-          type: effect.type || 'other',
-          path: '', 
-          scale: [1, 1, 1] as [number, number, number],
-          positionOffset: [0, 0, 0] as [number, number, number],
-          rotationOffset: [0, 0, 0] as [number, number, number],
-          anchor: effect.anchor
-        };
-
-        return (
-          <AssetAttachment 
-            key={effect.id}
-            effect={effect}
-            asset={asset || fallbackAsset}
-            anchorData={anchors ? anchors[effect.anchor] : undefined}
-            debugMode={debugMode}
-          />
-        );
-      })}
+      {activeEffects && activeEffects.map((effect) => (
+        <AssetAttachment 
+          key={effect.id}
+          effect={effect}
+          anchorData={anchors ? anchors[effect.anchor] : undefined}
+          debugMode={debugMode}
+        />
+      ))}
     </>
   );
 }

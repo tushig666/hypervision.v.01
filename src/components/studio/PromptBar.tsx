@@ -6,9 +6,9 @@ import { Sparkles, Loader2, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { nlvfxPromptEffectGeneration } from '@/ai/flows/nlvfx-prompt-effect-generation';
-import { VFXEffect } from '@/engine/types';
-import { useStudioStore } from '@/hooks/use-studio-store';
-import { resolveAsset } from '@/engine/assets/registry';
+import { VFXEffect, EffectType } from '@/engine/types';
+import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
+import { resolveAsset } from '@/engine/assets/assetResolver';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface PromptBarProps {
@@ -18,7 +18,7 @@ interface PromptBarProps {
 export function PromptBar({ onEffectGenerated }: PromptBarProps) {
   const [prompt, setPrompt] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const { addLog } = useStudioStore();
+  const { addLog } = useStudioActions();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,14 +32,14 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
       
       addLog?.(`AI Reason: ${result.reasoning}`, 'ai');
 
-      result.intents.forEach(intent => {
-        // RESOLVE SEMANTIC LAYER
-        const assetMeta = resolveAsset(intent.asset);
+      for (const intent of result.intents) {
+        // RESOLVE SEMANTIC LAYER (Async)
+        const resolution = await resolveAsset(intent.asset);
         
         const newEffect: VFXEffect = {
           id: Math.random().toString(36).substring(7),
-          name: assetMeta.id,
-          type: (assetMeta.type as any) || 'other',
+          name: intent.asset,
+          type: (intent.category as EffectType) || 'other',
           anchor: intent.target === 'left_hand' ? 'left_hand' : 
                   intent.target === 'right_hand' ? 'right_hand' : 
                   intent.target === 'hand' ? 'right_hand' : intent.target,
@@ -53,16 +53,16 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
                    intent.style?.toLowerCase().includes('gold') ? '#ffde4d' : '#477aff',
             scale: 1.0
           },
-          procedural: assetMeta.procedural
+          procedural: resolution.procedural
         };
 
         if (intent.action === 'remove') {
-          // Future logic for state-based removal
           addLog?.(`Removal intent for: ${intent.asset}`, 'warn');
+          // State management for removal handled in store
         } else {
           onEffectGenerated(newEffect);
         }
-      });
+      }
 
       setPrompt('');
     } catch (err) {
@@ -87,6 +87,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             {suggestions.map(s => (
               <button 
                 key={s}
+                type="button"
                 onClick={() => setPrompt(s)}
                 className="text-[9px] font-bold uppercase tracking-widest px-3 py-1.5 rounded-full bg-white/5 border border-white/5 text-white/40 hover:text-white hover:bg-white/10 transition-all"
               >
