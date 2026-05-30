@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
@@ -37,8 +36,12 @@ class GlobalModelCache {
     const task = new Promise<THREE.Group>((resolve, reject) => {
       this.loader.load(url, (gltf) => {
         this.cache.set(url, gltf.scene);
+        this.pending.delete(url);
         resolve(gltf.scene);
-      }, undefined, reject);
+      }, undefined, (err) => {
+        this.pending.delete(url);
+        reject(err);
+      });
     });
 
     this.pending.set(url, task);
@@ -50,7 +53,14 @@ const modelCache = GlobalModelCache.getInstance();
 
 export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const [resolution, setResolution] = useState<ResolutionResult | null>(null);
+  
+  // PRE-INITIALIZE WITH PROCEDURAL DATA FROM EFFECT STATE IF AVAILABLE
+  const [resolution, setResolution] = useState<ResolutionResult | null>(effect.procedural ? {
+    url: null,
+    procedural: effect.procedural,
+    type: 'procedural'
+  } : null);
+  
   const [model, setModel] = useState<THREE.Group | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -60,23 +70,26 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
     
     const resolve = async () => {
       setLoading(true);
-      const res = await resolveAsset(effect.name);
-      if (!isMounted) return;
-      
-      setResolution(res);
+      try {
+        const res = await resolveAsset(effect.name);
+        if (!isMounted) return;
+        
+        setResolution(res);
 
-      if (res.url) {
-        try {
-          const loadedModel = await modelCache.fetch(res.url);
-          if (isMounted) {
-            setModel(loadedModel.clone());
-            setLoading(false);
+        if (res.url) {
+          try {
+            const loadedModel = await modelCache.fetch(res.url);
+            if (isMounted) {
+              setModel(loadedModel.clone());
+            }
+          } catch (err) {
+            console.warn(`[AssetAttachment] Failed to load GLB for ${effect.name}, falling back to procedural.`);
           }
-        } catch (err) {
-          if (isMounted) setLoading(false);
         }
-      } else {
-        setLoading(false);
+      } catch (err) {
+        console.error(`[AssetAttachment] Resolution failure for ${effect.name}`);
+      } finally {
+        if (isMounted) setLoading(false);
       }
     };
 
@@ -88,35 +101,41 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
   useFrame(() => {
     if (!groupRef.current) return;
     
-    const hasTracking = anchorData && anchorData.confidence > 0.3;
+    // Safety check for invalid positions
+    const targetX = anchorData?.x ?? 0;
+    const targetY = anchorData?.y ?? 0;
+    const targetZ = anchorData?.z ?? 0;
+    
+    const hasTracking = anchorData && anchorData.confidence > 0.25;
 
-    if (hasTracking && anchorData) {
-      groupRef.current.position.lerp(new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z), 0.25);
+    if (hasTracking) {
+      groupRef.current.position.lerp(new THREE.Vector3(targetX, targetY, targetZ), 0.3);
       
       if (anchorData.rotation) {
         const targetQuat = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
-        groupRef.current.quaternion.slerp(targetQuat, 0.2);
+        groupRef.current.quaternion.slerp(targetQuat, 0.25);
       }
     } else {
-      // Return to safety if no tracking
+      // Return to screen center (Spatial Beacon mode)
       groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
+      groupRef.current.rotation.y += 0.01;
     }
   });
 
   return (
     <group ref={groupRef}>
-      {/* 1. Show Procedural Mesh as fallback during loading OR if no URL found */}
-      {(loading || !model) && resolution && (
+      {/* 1. VISUAL GUARANTEE: Show Procedural Mesh while loading OR if model resolution fails */}
+      {(!model || loading) && resolution && (
         <ProceduralMesh fallback={resolution.procedural} color={effect.params.color} />
       )}
 
-      {/* 2. Show GLB Model once successfully loaded */}
-      {!loading && model && (
+      {/* 2. GLB RENDERER: Show high-fidelity model once loaded */}
+      {model && !loading && (
         <primitive object={model} />
       )}
 
-      {/* 3. Safety Check: If resolution is not even started, show robust diagnostic beacon */}
-      {!resolution && (
+      {/* 3. SAFETY FALLBACK: If resolution is totally missing, show high-contrast beacon */}
+      {!resolution && !model && (
         <ProceduralMesh 
           fallback={{ shape: 'box', modifiers: ['glow', 'rotation'], anchorOffset: [0,0,0], scale: [0.5,0.5,0.5] }} 
           color="#ff00ff" 
