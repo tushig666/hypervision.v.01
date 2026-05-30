@@ -3,7 +3,7 @@
 /**
  * @fileOverview Asset Resolution Orchestrator.
  * Implements the 3-Layer logic: Local -> HF Hub -> Procedural.
- * Guaranteed to provide a synchronous blueprint for immediate rendering.
+ * Enhanced with Semantic Visual Inference for procedural fallbacks.
  */
 
 import { LOCAL_REGISTRY } from './registry';
@@ -30,8 +30,14 @@ const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
     scale: [1, 1, 1]
   },
   cigarette: {
-    shape: 'cylinder',
-    modifiers: ['glow'],
+    shape: 'cigarette',
+    modifiers: ['glow', 'smoke'],
+    anchorOffset: [0, 0, 0],
+    scale: [0.3, 0.3, 0.3]
+  },
+  smoke: {
+    shape: 'custom',
+    modifiers: ['smoke', 'glow'],
     anchorOffset: [0, 0, 0],
     scale: [1, 1, 1]
   },
@@ -53,6 +59,18 @@ const SEMANTIC_BLUEPRINTS: Record<string, ProceduralFallback> = {
     anchorOffset: [0, 0, 0],
     scale: [0.8, 0.8, 0.2]
   },
+  metal: {
+    shape: 'box',
+    modifiers: ['glow', 'rotation'],
+    anchorOffset: [0, 0, 0],
+    scale: [0.5, 0.5, 0.5]
+  },
+  glass: {
+    shape: 'box',
+    modifiers: ['glow'],
+    anchorOffset: [0, 0, 0],
+    scale: [0.5, 0.5, 0.5]
+  },
   default: {
     shape: 'box',
     modifiers: ['glow', 'rotation', 'orbit'],
@@ -69,10 +87,13 @@ export function getBlueprint(query: string = ''): ProceduralFallback {
   const q = query.toLowerCase().trim();
   if (q.includes('crown') || q.includes('king') || q.includes('tiara')) return SEMANTIC_BLUEPRINTS.crown;
   if (q.includes('wing') || q.includes('angel') || q.includes('bird')) return SEMANTIC_BLUEPRINTS.wings;
-  if (q.includes('cigarette') || q.includes('cigar') || q.includes('smoking')) return SEMANTIC_BLUEPRINTS.cigarette;
+  if (q.includes('cigarette') || q.includes('cigar') || q.includes('smoke')) return SEMANTIC_BLUEPRINTS.cigarette;
+  if (q.includes('smoke') || q.includes('cloud') || q.includes('fog')) return SEMANTIC_BLUEPRINTS.smoke;
   if (q.includes('portal') || q.includes('gate') || q.includes('ring')) return SEMANTIC_BLUEPRINTS.portal;
   if (q.includes('sword') || q.includes('blade') || q.includes('weapon')) return SEMANTIC_BLUEPRINTS.sword;
   if (q.includes('shield') || q.includes('protect')) return SEMANTIC_BLUEPRINTS.shield;
+  if (q.includes('metal') || q.includes('iron') || q.includes('steel')) return SEMANTIC_BLUEPRINTS.metal;
+  if (q.includes('glass') || q.includes('diamond') || q.includes('crystal')) return SEMANTIC_BLUEPRINTS.glass;
   return SEMANTIC_BLUEPRINTS.default;
 }
 

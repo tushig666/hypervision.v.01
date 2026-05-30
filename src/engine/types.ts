@@ -1,4 +1,3 @@
-
 export type EffectType = 'weapon' | 'armor' | 'wings' | 'particles' | 'shield' | 'aura' | 'portal' | 'ui' | 'hologram' | 'fire' | 'other' | 'debug_cube';
 
 export interface TrackingAnchor {
@@ -56,8 +55,8 @@ export interface SceneGraph {
 }
 
 export interface ProceduralFallback {
-  shape: 'torus' | 'cylinder' | 'plane' | 'box' | 'custom';
-  modifiers: ('spikes' | 'glow' | 'rotation' | 'orbit' | 'animate')[];
+  shape: 'torus' | 'cylinder' | 'plane' | 'box' | 'custom' | 'cigarette';
+  modifiers: ('spikes' | 'glow' | 'rotation' | 'orbit' | 'animate' | 'smoke')[];
   anchorOffset: [number, number, number];
   scale: [number, number, number];
 }
@@ -76,6 +75,9 @@ export interface VFXEffect {
     color: string;
     particleBehavior?: string[];
     scale?: number;
+    roughness?: number;
+    metalness?: number;
+    opacity?: number;
   };
   procedural?: ProceduralFallback;
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState } from 'react';
@@ -7,12 +6,60 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { nlvfxPromptEffectGeneration } from '@/ai/flows/nlvfx-prompt-effect-generation';
 import { VFXEffect, EffectType } from '@/engine/types';
-import { useStudioStore, useStudioActions } from '@/hooks/use-studio-store';
+import { useStudioActions } from '@/hooks/use-studio-store';
 import { resolveAsset } from '@/engine/assets/assetResolver';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface PromptBarProps {
   onEffectGenerated: (effect: VFXEffect) => void;
+}
+
+/**
+ * Infer visual properties from semantic keywords.
+ * Implements "Color Intelligence" rules.
+ */
+function inferVisualParams(asset: string, style: string = '') {
+  const a = asset.toLowerCase();
+  const s = style.toLowerCase();
+
+  // 1. DEFAULT BASE PARAMS
+  const params = {
+    intensity: 1.0,
+    glow: 0.5,
+    color: '#477aff',
+    roughness: 0.5,
+    metalness: 0.5,
+    opacity: 0.8
+  };
+
+  // 2. SEMANTIC COLOR INTELLIGENCE
+  if (a.includes('crown') || a.includes('gold')) {
+    params.color = '#FFD700';
+    params.metalness = 1.0;
+    params.roughness = 0.2;
+    params.glow = 0.8;
+  } else if (a.includes('cigarette') || a.includes('smoke')) {
+    params.color = '#FFFFFF';
+    params.opacity = 0.6;
+    params.glow = 0.2;
+  } else if (a.includes('glass') || a.includes('diamond')) {
+    params.color = '#E0F7FA';
+    params.opacity = 0.3;
+    params.roughness = 0.1;
+  } else if (a.includes('fire') || a.includes('plasma') || s.includes('red')) {
+    params.color = '#FF4D4D';
+    params.glow = 2.0;
+  } else if (a.includes('neon') || s.includes('neon')) {
+    params.glow = 3.0;
+  }
+
+  // 3. OVERRIDE WITH STYLE PROMPT
+  if (s.includes('gold')) params.color = '#FFD700';
+  if (s.includes('red')) params.color = '#FF4D4D';
+  if (s.includes('blue')) params.color = '#477AFF';
+  if (s.includes('green')) params.color = '#2ECC71';
+
+  return params;
 }
 
 export function PromptBar({ onEffectGenerated }: PromptBarProps) {
@@ -36,6 +83,9 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
         // RESOLVE SEMANTIC LAYER (Async)
         const resolution = await resolveAsset(intent.asset);
         
+        // INFER VISUAL INTELLIGENCE
+        const visualParams = inferVisualParams(intent.asset, intent.style);
+
         const newEffect: VFXEffect = {
           id: Math.random().toString(36).substring(7),
           name: intent.asset,
@@ -47,18 +97,15 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
           animation: ['dynamic'],
           active: intent.action !== 'remove',
           params: {
-            intensity: intent.intensity || 1.0,
-            glow: 0.8,
-            color: intent.style?.toLowerCase().includes('red') ? '#ff4d4d' : 
-                   intent.style?.toLowerCase().includes('gold') ? '#ffde4d' : '#477aff',
-            scale: 1.0
+            ...visualParams,
+            intensity: intent.intensity || visualParams.intensity,
           },
           procedural: resolution.procedural
         };
 
         if (intent.action === 'remove') {
           addLog?.(`Removal intent for: ${intent.asset}`, 'warn');
-          // State management for removal handled in store
+          // State management for removal handled in store via actions
         } else {
           onEffectGenerated(newEffect);
         }
