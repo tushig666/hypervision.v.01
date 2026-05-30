@@ -75,8 +75,6 @@ export function Viewport({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  // Use actions only for mutations to prevent this heavy component from 
-  // re-rendering on every small state update unless necessary.
   const { 
     setAnchors, 
     updateSceneGraph,
@@ -167,10 +165,15 @@ export function Viewport({
     const newAnchors: Record<string, TrackingAnchor> = {};
     const timestamp = Date.now();
 
+    /**
+     * COORDINATE CALIBRATION
+     * Normalized values (0-1) are mapped to camera world-space.
+     * Frustum at z=0 for FOV 50 and Camera z=5 is approx 4.6 units wide.
+     */
     const mapLM = (lm: any) => ({
-      x: (lm.x - 0.5) * -7.5,
-      y: (lm.y - 0.5) * -4.5,
-      z: (lm.z || 0) * -2
+      x: (lm.x - 0.5) * -4.2, // Fit within 4.6 frustum width
+      y: (lm.y - 0.5) * -3.0, // Fit within frustum height
+      z: (lm.z || 0) * -1.5   // Depth range
     });
 
     if (handResults?.landmarks) {

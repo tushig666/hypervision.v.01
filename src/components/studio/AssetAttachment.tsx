@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
@@ -90,7 +91,7 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
-      groupRef.current.position.lerp(new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z), 0.2);
+      groupRef.current.position.lerp(new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z), 0.25);
       
       if (anchorData.rotation) {
         const targetQuat = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
@@ -98,11 +99,10 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
       }
     } else {
       // Return to safety if no tracking
-      groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.05);
+      groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
     }
   });
 
-  // NO-EMPTY-SCENE RENDER LOGIC
   return (
     <group ref={groupRef}>
       {/* 1. Show Procedural Mesh as fallback during loading OR if no URL found */}
@@ -115,10 +115,10 @@ export function AssetAttachment({ effect, anchorData, debugMode }: AssetAttachme
         <primitive object={model} />
       )}
 
-      {/* 3. Safety Check: If resolution is not even started, show generic beacon */}
+      {/* 3. Safety Check: If resolution is not even started, show robust diagnostic beacon */}
       {!resolution && (
         <ProceduralMesh 
-          fallback={{ shape: 'box', modifiers: ['glow', 'rotation'], anchorOffset: [0,0,0], scale: [0.1,0.1,0.1] }} 
+          fallback={{ shape: 'box', modifiers: ['glow', 'rotation'], anchorOffset: [0,0,0], scale: [0.5,0.5,0.5] }} 
           color="#ff00ff" 
         />
       )}
