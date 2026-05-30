@@ -10,48 +10,46 @@ import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
 
+interface AssetAttachmentProps {
+  effect: VFXEffect;
+  anchorData?: TrackingAnchor;
+  asset: AssetMetadata;
+  debugMode: boolean;
+}
+
 /**
- * MODEL RENDERER
- * Atomic component that handles its own Loading -> Success/Error transition.
- * Ensures exactly one mesh exists in the scene graph for this effect.
+ * ATOMIC ASSET RENDERER
+ * Handles its own Loading -> Success/Error transition.
+ * Returns exactly one mesh representation to prevent duplicates.
  */
 function ModelRenderer({ asset, effect }: { 
   asset: AssetMetadata, 
   effect: VFXEffect
 }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
-  const [hasError, setHasError] = useState(false);
-  const { addLog } = useStudioStore();
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const addLog = useStudioStore(state => state.addLog);
 
   useEffect(() => {
     if (!asset.path) {
-      setHasError(true);
+      setStatus('error');
       return;
     }
 
-    let active = true;
     const loader = new GLTFLoader();
-    
-    addLog(`[AssetAudit] START_LOAD: ${asset.id}`, 'info');
-    
     loader.load(
       asset.path,
       (gltf) => {
-        if (active) {
-          addLog(`[AssetAudit] LOAD_SUCCESS: ${asset.id}`, 'info');
-          setScene(gltf.scene);
-        }
+        setScene(gltf.scene);
+        setStatus('success');
+        if (addLog) addLog(`[Asset] Loaded: ${asset.id}`, 'info');
       },
       undefined,
-      (err) => {
-        if (active) {
-          addLog(`[AssetAudit] LOAD_ERROR: ${asset.id} | Using error fallback.`, 'error');
-          setHasError(true);
-        }
+      () => {
+        setStatus('error');
+        if (addLog) addLog(`[Asset] Load Failed: ${asset.id}`, 'error');
       }
     );
-
-    return () => { active = false; };
   }, [asset.path, asset.id, addLog]);
 
   const processedScene = useMemo(() => {
@@ -63,31 +61,25 @@ function ModelRenderer({ asset, effect }: {
     
     clone.traverse((child: any) => {
       if (child instanceof THREE.Mesh) {
-        if (child.material) {
-          child.material = child.material.clone();
-          child.material.emissive = new THREE.Color(effect.params.color);
-          child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
-          child.material.transparent = true;
-          child.material.opacity = 1.0;
-        }
+        child.material = child.material.clone();
+        child.material.emissive = new THREE.Color(effect.params.color);
+        child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
       }
     });
     return clone;
   }, [scene, asset, effect.params.color, effect.params.glow]);
 
-  // ATOMIC VISUAL SWAP
-  if (hasError) {
+  if (status === 'error') {
     return (
-      <Box args={[0.2, 0.2, 0.2]}>
-        <meshBasicMaterial color={effect.params.color || "#FF0000"} wireframe />
+      <Box args={[0.3, 0.3, 0.3]}>
+        <meshBasicMaterial color="#FF4D4D" wireframe />
       </Box>
     );
   }
 
-  if (!processedScene) {
-    // TEMPORARY LOADING INDICATOR (Replaced immediately on success)
+  if (status === 'loading' || !processedScene) {
     return (
-      <Box args={[0.1, 0.1, 0.1]}>
+      <Box args={[0.2, 0.2, 0.2]}>
         <meshBasicMaterial color="#477AFF" wireframe />
       </Box>
     );
@@ -99,34 +91,39 @@ function ModelRenderer({ asset, effect }: {
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
   const smoothedPos = useRef(new THREE.Vector3());
-  const smoothedRot = useRef(new THREE.Quaternion());
   
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // FORCE VISIBILITY: Prevent black screen during state transitions
+    // FORCE VISIBILITY FOR DEBUGGING
     groupRef.current.visible = true;
 
+    // Determine if we have valid spatial data
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      smoothedPos.current.lerp(targetPos, 0.25);
+      // Faster lerp for more immediate visual feedback
+      smoothedPos.current.lerp(targetPos, 0.3);
       groupRef.current.position.copy(smoothedPos.current);
 
       if (anchorData.rotation) {
         const targetRot = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
-        smoothedRot.current.slerp(targetRot, 0.2);
-        groupRef.current.quaternion.copy(smoothedRot.current);
+        groupRef.current.quaternion.slerp(targetRot, 0.2);
       }
     } else {
-      // DEFAULT POSITION: Center at origin if no tracking
+      // IF NO TRACKING: Snap to world origin so the user can actually see the mesh
       groupRef.current.position.set(0, 0, 0);
     }
   });
 
   return (
     <group ref={groupRef}>
+      {debugMode && (
+        <Box args={[0.4, 0.4, 0.4]}>
+          <meshBasicMaterial color="#00FF00" wireframe transparent opacity={0.3} />
+        </Box>
+      )}
       <ModelRenderer asset={asset} effect={effect} />
     </group>
   );
