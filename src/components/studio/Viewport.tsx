@@ -41,13 +41,27 @@ export function Viewport({
   
   const requestRef = useRef<number>(null);
 
+  // Suppress MediaPipe's informational "errors" that trigger the Next.js overlay
+  useEffect(() => {
+    const originalError = console.error;
+    console.error = (...args: any[]) => {
+      if (args[0] && typeof args[0] === 'string' && (args[0].includes('XNNPACK') || args[0].includes('delegate'))) {
+        return;
+      }
+      originalError(...args);
+    };
+    return () => {
+      console.error = originalError;
+    };
+  }, []);
+
   useEffect(() => {
     const initTasks = async () => {
       try {
         const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
         
-        // Use CPU delegate for more stable logging and wider compatibility
-        const baseOptions = { delegate: "CPU" as const };
+        // Use GPU delegate if possible for performance, but CPU is safer for cross-browser
+        const baseOptions = { delegate: "GPU" as const };
 
         tasksRef.current.hands = await HandLandmarker.createFromOptions(vision, {
           baseOptions: { ...baseOptions, modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
@@ -74,7 +88,12 @@ export function Viewport({
   }, []);
 
   const detect = useCallback(() => {
-    if (videoRef.current && videoRef.current.readyState >= 4 && modelsReady) {
+    if (
+      videoRef.current && 
+      videoRef.current.readyState >= 4 && 
+      videoRef.current.videoWidth > 0 &&
+      modelsReady
+    ) {
       const ts = performance.now();
       const anchors: any = {};
       const map = (lm: any) => ({
@@ -84,7 +103,6 @@ export function Viewport({
       });
 
       try {
-        // Run detections safely
         const h = tasksRef.current.hands?.detectForVideo(videoRef.current, ts);
         const p = tasksRef.current.poses?.detectForVideo(videoRef.current, ts);
         const f = tasksRef.current.faces?.detectForVideo(videoRef.current, ts);
@@ -115,7 +133,7 @@ export function Viewport({
         setAnchors(anchors);
         updatePerformance({ latency: Math.round(performance.now() - ts), fps: 60 });
       } catch (err) {
-        // Silent catch for per-frame vision processing errors
+        // Silent catch for frame-specific vision issues
       }
     }
     requestRef.current = requestAnimationFrame(detect);
@@ -126,9 +144,20 @@ export function Viewport({
       const start = async () => {
         setIsInitializing(true);
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-          if (videoRef.current) videoRef.current.srcObject = stream;
-          requestRef.current = requestAnimationFrame(detect);
+          const stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { 
+              facingMode: 'user',
+              width: { ideal: 1280 },
+              height: { ideal: 720 }
+            } 
+          });
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            videoRef.current.onloadedmetadata = () => {
+              videoRef.current?.play();
+              requestRef.current = requestAnimationFrame(detect);
+            };
+          }
         } catch (e) {
           setError("Camera Access Denied.");
         } finally {
@@ -136,6 +165,13 @@ export function Viewport({
         }
       };
       start();
+    } else if (mediaSource === 'file') {
+      if (videoRef.current) {
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play();
+          requestRef.current = requestAnimationFrame(detect);
+        };
+      }
     } else {
       if (videoRef.current?.srcObject) (videoRef.current.srcObject as MediaStream).getTracks().forEach(t => t.stop());
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
@@ -145,7 +181,7 @@ export function Viewport({
 
   return (
     <div ref={containerRef} className="relative w-full h-full bg-black rounded-3xl overflow-hidden border border-white/5">
-      <div className="absolute inset-0 z-30">
+      <div className="absolute inset-0 z-30 pointer-events-none">
         <Canvas shadows gl={{ antialias: true, alpha: true }}>
           <Suspense fallback={null}>
             <PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
