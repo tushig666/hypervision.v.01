@@ -17,15 +17,71 @@ interface AssetAttachmentProps {
 }
 
 /**
- * GLOBAL ASSET CACHE
- * Stores loaded THREE scenes to prevent redundant fetches.
+ * SINGLETON ASSET LOADER
+ * Handles caching and deduplication of network requests (Step 2 & 3).
  */
-const assetCache = new Map<string, THREE.Group>();
+class AssetLoader {
+  private static instance: AssetLoader;
+  private loader: GLTFLoader;
+  private cache: Map<string, THREE.Group>;
+  private pending: Map<string, Promise<THREE.Group>>;
+
+  private constructor() {
+    this.loader = new GLTFLoader();
+    this.cache = new Map();
+    this.pending = new Map();
+  }
+
+  public static getInstance(): AssetLoader {
+    if (!AssetLoader.instance) {
+      AssetLoader.instance = new AssetLoader();
+    }
+    return AssetLoader.instance;
+  }
+
+  public async load(asset: AssetMetadataExtended): Promise<THREE.Group> {
+    if (this.cache.has(asset.id)) {
+      return this.cache.get(asset.id)!;
+    }
+
+    if (this.pending.has(asset.id)) {
+      return this.pending.get(asset.id)!;
+    }
+
+    const fetchTask = this.fetchAsset(asset);
+    this.pending.set(asset.id, fetchTask);
+
+    try {
+      const scene = await fetchTask;
+      this.cache.set(asset.id, scene);
+      return scene;
+    } finally {
+      this.pending.delete(asset.id);
+    }
+  }
+
+  private async fetchAsset(asset: AssetMetadataExtended): Promise<THREE.Group> {
+    let url = asset.path || '';
+    
+    if (asset.isRemote) {
+      const hfUrl = await searchHF(asset.id);
+      if (!hfUrl) throw new Error(`HF Search failed for ${asset.id}`);
+      url = hfUrl;
+    }
+
+    if (!url) throw new Error(`No valid source for asset ${asset.id}`);
+
+    return new Promise((resolve, reject) => {
+      this.loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+    });
+  }
+}
+
+const globalLoader = AssetLoader.getInstance();
 
 /**
  * PROCEDURAL RENDERER
- * Renders primitive geometry based on semantic blueprints.
- * Guarantees visual output even without GLB assets.
+ * Guaranteed visual output for missing assets.
  */
 function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback, effect: VFXEffect }) {
   const meshRef = useRef<THREE.Group>(null);
@@ -93,7 +149,6 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
           {material}
         </Box>
       )}
-      {/* Universal emergency primitive */}
       {(!fallback.shape || fallback.shape === 'custom') && (
         <Box args={[0.2, 0.2, 0.2]}>
           {material}
@@ -104,57 +159,28 @@ function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback
 }
 
 /**
- * HUGGING FACE LOADER
- * Asynchronously searches and loads models from the HF Hub.
- */
-async function loadFromHF(query: string, loader: GLTFLoader): Promise<THREE.Group> {
-  const url = await searchHF(query);
-  if (!url) throw new Error(`HF Asset not found for: ${query}`);
-  
-  return new Promise((resolve, reject) => {
-    loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
-  });
-}
-
-/**
  * ATOMIC ASSET RENDERER
  * Swaps between Procedural Blueprint and Production GLB.
- * IMPLEMENTS GLOBAL CACHING.
+ * Deduplicates fetches via Singleton AssetLoader.
  */
 function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect: VFXEffect }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
 
   useEffect(() => {
-    // 1. Check Global Cache first
-    if (assetCache.has(asset.id)) {
-      setScene(assetCache.get(asset.id)!);
-      setStatus('success');
-      return;
-    }
-
-    const loader = new GLTFLoader();
     let isMounted = true;
 
     const startLoading = async () => {
+      // Step 1: Check if this asset even has a GLB path or HF flag
+      if (!asset.path && !asset.isRemote) {
+        if (isMounted) setStatus('error');
+        return;
+      }
+
       setStatus('loading');
       try {
-        let loadedScene: THREE.Group;
-
-        // TIER 1/2: REGISTRY OR HF SEARCH
-        if (asset.path) {
-          loadedScene = await new Promise((res, rej) => {
-            loader.load(asset.path!, (g) => res(g.scene), undefined, rej);
-          });
-        } else if (asset.isRemote) {
-          loadedScene = await loadFromHF(asset.id, loader);
-        } else {
-          throw new Error("No path or remote flag");
-        }
-
+        const loadedScene = await globalLoader.load(asset);
         if (isMounted) {
-          // 2. Update Global Cache
-          assetCache.set(asset.id, loadedScene);
           setScene(loadedScene);
           setStatus('success');
         }
@@ -165,11 +191,10 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
 
     startLoading();
     return () => { isMounted = false; };
-  }, [asset.path, asset.id, asset.isRemote]);
+  }, [asset.id, asset.path, asset.isRemote]);
 
   // If successfully loaded, return the GLB
   if (status === 'success' && scene) {
-    // 3. Clone cached scene to allow unique instances
     const clone = scene.clone();
     clone.scale.set(...asset.scale);
     clone.rotation.set(...asset.rotationOffset);
@@ -189,7 +214,7 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
     return <primitive object={clone} />;
   }
 
-  // FALLBACK GUARANTEE: Render procedural blueprint if GLB is loading or failed
+  // FALLBACK GUARANTEE: Render procedural blueprint while loading or on failure
   const proceduralData = asset.procedural || { 
     shape: 'box', 
     modifiers: ['glow', 'rotation'], 
@@ -197,12 +222,7 @@ function ModelRenderer({ asset, effect }: { asset: AssetMetadataExtended, effect
     scale: [0.3, 0.3, 0.3] 
   };
 
-  return (
-    <ProceduralRenderer 
-      fallback={proceduralData} 
-      effect={effect} 
-    />
-  );
+  return <ProceduralRenderer fallback={proceduralData} effect={effect} />;
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
@@ -221,7 +241,6 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.slerp(targetQuat, 0.2);
       }
     } else {
-      // Diagnostic position at center - ALWAYS VISIBLE if tracking is lost
       groupRef.current.position.lerp(new THREE.Vector3(0, 0, 0), 0.1);
     }
     

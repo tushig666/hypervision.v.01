@@ -1,6 +1,6 @@
 
 /**
- * @fileOverview Tiered Asset Resolution Engine.
+ * @fileOverview Tiered Asset Resolution Engine (V2).
  * Ensures every intent has a visual representation (GLB, Semantic, or Default).
  */
 
@@ -59,13 +59,10 @@ export const LOCAL_REGISTRY: Record<string, AssetMetadataExtended> = {
 
 /**
  * TIER 2: HUGGING FACE SEARCH (DYNAMIC)
- * Maps keywords to HuggingFace hosted assets.
  */
 export async function searchHF(query: string): Promise<string | null> {
   const q = query.toLowerCase();
   
-  // Simulated HF API Search Results
-  // In a real app, this would fetch from HuggingFace Hub API
   const HF_REPO_MAP: Record<string, string> = {
     'duck': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/duck.glb',
     'car': 'https://huggingface.co/datasets/Xenova/gltf-models/resolve/main/cars/porsche_911.glb',
@@ -116,20 +113,17 @@ export const SEMANTIC_SEARCH_MAP: Record<string, Partial<ProceduralFallback>> = 
 /**
  * ASSET RESOLVER (Tiered Visual Guarantee)
  * 1. Check Local GLB Registry.
- * 2. Return metadata with HF Search Flag for dynamic loading.
+ * 2. Flag for Dynamic HF Search.
  * 3. Fallback to Semantic Table.
- * 4. Absolute Procedural Default.
  */
 export function resolveAsset(name: string): AssetMetadataExtended {
   const key = name.toLowerCase();
   
-  // STEP 1: Local Registry Check
   if (LOCAL_REGISTRY[key]) return LOCAL_REGISTRY[key];
 
-  // STEP 2: Remote Search Marker (Triggers loadFromHF in renderer)
-  // We only flag this if it's likely to be an object
-  const commonObjects = ['duck', 'car', 'helmet', 'avocado'];
-  if (commonObjects.includes(key)) {
+  // If common known objects, flag for HF attempt
+  const hfCandidates = ['duck', 'car', 'helmet', 'avocado'];
+  if (hfCandidates.includes(key)) {
     return {
       id: key,
       type: 'spatial',
@@ -141,7 +135,6 @@ export function resolveAsset(name: string): AssetMetadataExtended {
     };
   }
 
-  // STEP 3: Semantic Imagination Search
   const semantic = Object.keys(SEMANTIC_SEARCH_MAP).find(k => key.includes(k));
   if (semantic) {
     const data = SEMANTIC_SEARCH_MAP[semantic];
@@ -161,7 +154,6 @@ export function resolveAsset(name: string): AssetMetadataExtended {
     };
   }
 
-  // STEP 4: Absolute Procedural Fallback (No-Null Guarantee)
   return {
     id: `procedural-${key}`,
     type: 'other',
