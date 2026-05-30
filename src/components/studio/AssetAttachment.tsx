@@ -1,10 +1,10 @@
-
 'use client';
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { resolveAsset, getBlueprint } from '@/engine/assets/assetResolver';
 import { ProceduralMesh } from '@/engine/assets/proceduralMesh';
+import { resolveAnchor } from '@/engine/anchors/anchorResolver';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three-stdlib';
 
@@ -45,11 +45,14 @@ export function AssetAttachment({ effect, anchorData }: any) {
 
   useFrame(() => {
     if (!groupRef.current) return;
-    const target = anchorData && anchorData.confidence > 0.2 ? 
-      new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z) : 
-      new THREE.Vector3(0, 0, 0);
     
-    groupRef.current.position.lerp(target, 0.2);
+    // RESOLVE SPATIAL POSITION WITH FALLBACK GUARANTEE
+    const target = resolveAnchor(effect.anchor, anchorData);
+    
+    // SMOOTHING (LERP)
+    groupRef.current.position.lerp(target, 0.15);
+    
+    // IDLE ROTATION IF TRACKING IS LOST
     if (!anchorData || anchorData.confidence < 0.2) {
       groupRef.current.rotation.y += 0.01;
     }
@@ -57,13 +60,11 @@ export function AssetAttachment({ effect, anchorData }: any) {
 
   return (
     <group ref={groupRef}>
-      {/* ALWAYS RENDER SOMETHING: Procedural as base layer */}
       <ProceduralMesh 
         fallback={initialBlueprint} 
         color={effect.params.color} 
         isLoading={loading && !model}
       />
-      {/* LAYERED GLB: Render on top if available */}
       {model && <primitive object={model} />}
     </group>
   );

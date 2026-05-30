@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback, Suspense } from 'react';
@@ -41,7 +40,6 @@ export function Viewport({
   
   const requestRef = useRef<number>(null);
 
-  // Suppress MediaPipe's informational "errors" that trigger the Next.js overlay
   useEffect(() => {
     const originalError = console.error;
     console.error = (...args: any[]) => {
@@ -50,9 +48,7 @@ export function Viewport({
       }
       originalError(...args);
     };
-    return () => {
-      console.error = originalError;
-    };
+    return () => { console.error = originalError; };
   }, []);
 
   useEffect(() => {
@@ -60,8 +56,7 @@ export function Viewport({
       try {
         const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
         
-        // Use GPU delegate if possible for performance, but CPU is safer for cross-browser
-        const baseOptions = { delegate: "GPU" as const };
+        const baseOptions = { delegate: "CPU" as const };
 
         tasksRef.current.hands = await HandLandmarker.createFromOptions(vision, {
           baseOptions: { ...baseOptions, modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
@@ -96,6 +91,8 @@ export function Viewport({
     ) {
       const ts = performance.now();
       const anchors: any = {};
+      
+      // World-space mapping scale
       const map = (lm: any) => ({
         x: (lm.x - 0.5) * -4.2,
         y: (lm.y - 0.5) * -3.0,
@@ -107,15 +104,17 @@ export function Viewport({
         const p = tasksRef.current.poses?.detectForVideo(videoRef.current, ts);
         const f = tasksRef.current.faces?.detectForVideo(videoRef.current, ts);
 
+        // Hand Anchor Extraction
         if (h?.landmarks) {
           h.landmarks.forEach((lms, i) => {
             const side = h.handedness[i]?.[0]?.categoryName.toLowerCase() || 'right';
-            if (lms[9]) {
+            if (lms[9]) { // Palm center equivalent
               anchors[`${side}_hand`] = { ...map(lms[9]), confidence: 0.9, lastUpdate: Date.now(), type: 'hand' };
             }
           });
         }
         
+        // Pose Anchor Extraction (Shoulder Midpoint for Back)
         if (p?.landmarks?.[0]) {
           const l = p.landmarks[0];
           if (l[11] && l[12]) {
@@ -123,8 +122,9 @@ export function Viewport({
           }
         }
 
+        // Face Anchor Extraction (Head)
         if (f?.faceLandmarks?.[0]) {
-          const targetLandmark = f.faceLandmarks[0][1];
+          const targetLandmark = f.faceLandmarks[0][1]; // Nose tip as center
           if (targetLandmark) {
             anchors['head'] = { ...map(targetLandmark), confidence: 0.9, lastUpdate: Date.now(), type: 'head' };
           }
@@ -132,9 +132,7 @@ export function Viewport({
 
         setAnchors(anchors);
         updatePerformance({ latency: Math.round(performance.now() - ts), fps: 60 });
-      } catch (err) {
-        // Silent catch for frame-specific vision issues
-      }
+      } catch (err) { /* Silent frame skip */ }
     }
     requestRef.current = requestAnimationFrame(detect);
   }, [setAnchors, updatePerformance, modelsReady]);
@@ -158,11 +156,8 @@ export function Viewport({
               requestRef.current = requestAnimationFrame(detect);
             };
           }
-        } catch (e) {
-          setError("Camera Access Denied.");
-        } finally {
-          setIsInitializing(false);
-        }
+        } catch (e) { setError("Camera Access Denied."); }
+        finally { setIsInitializing(false); }
       };
       start();
     } else if (mediaSource === 'file') {
