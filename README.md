@@ -1,13 +1,5 @@
 # HYPERVISION | Real-Time AI VFX Engine
 
-![HyperVision Banner](https://picsum.photos/seed/hypervision/1200/400)
-
-> **[EN] NOTICE:** Version 0.1 is an initial prototype/demo stage. It is NOT a final product and is still under active development.  
-> **[JP] 注意:** バージョン 0.1 は初期プロトタイプ/デモ段階です。最終製品ではなく、現在も活発に開発中です。  
-> **[MN] АНХААРУУЛГА:** Хувилбар 0.1 нь анхны туршилтын (прототип) шатанд байна. Энэ нь эцсийн бүтээгдэхүүн биш бөгөөд идэвхтэй хөгжүүлэлтийн шатандаа явж байна.
-
----
-
 ## 1. What is HYPERVISION?
 ### [EN] 
 HYPERVISION is a browser-native real-time visual effects (VFX) engine that utilizes AI and spatial neural tracking to augment human movement with 3D assets. It bridges the gap between static video and interactive cinematic experiences.
