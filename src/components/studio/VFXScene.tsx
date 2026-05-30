@@ -14,29 +14,22 @@ import * as THREE from 'three';
  * Emits raw renderer stats to the Telemetry Hub to verify draw calls and triangles.
  */
 function RendererStats() {
-  const { gl, camera, scene } = useThree();
+  const { gl, scene } = useThree();
   const { addLog } = useStudioActions();
   const frameCount = useRef(0);
 
   useFrame(() => {
     frameCount.current++;
-    if (frameCount.current >= 60) {
+    if (frameCount.current >= 120) { // Every ~2 seconds
       frameCount.current = 0;
       const info = gl.info;
       
       const meshes: THREE.Mesh[] = [];
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) meshes.push(obj);
+        if (obj instanceof THREE.Mesh && obj.visible) meshes.push(obj);
       });
 
-      console.log('--- HYPERVISION RENDER AUDIT ---');
-      console.log('Scene Children:', scene.children.length);
-      console.log('Visible Meshes:', meshes.filter(m => m.visible).length);
-      console.log('Triangles:', info.render.triangles);
-      console.log('Draw Calls:', info.render.calls);
-      console.log('--------------------------------');
-      
-      addLog(`[RenderAudit] CALLS: ${info.render.calls} | TRIS: ${info.render.triangles} | MESHES: ${meshes.length}`, 'info');
+      addLog(`[RenderAudit] DRAW_CALLS: ${info.render.calls} | TRIANGLES: ${info.render.triangles} | ACTIVE_MESHES: ${meshes.length}`, 'info');
     }
   });
 
@@ -60,15 +53,10 @@ export function VFXScene() {
       
       <RendererStats />
 
-      {/* DIAGNOSTIC CUBE: Removed once visibility is confirmed */}
-      <mesh position={[0, 0, 0]} name="audit-cube" visible={debugMode}>
-        <boxGeometry args={[0.5, 0.5, 0.5]} />
-        <meshBasicMaterial color="hotpink" wireframe />
-      </mesh>
-      
       {activeEffects && activeEffects.map((effect) => {
         const asset = resolveAsset(effect.name);
         
+        // Fallback metadata if registry resolution fails
         const fallbackAsset = {
           id: effect.name,
           type: effect.type || 'other',

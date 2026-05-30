@@ -20,7 +20,7 @@ interface AssetAttachmentProps {
 /**
  * ATOMIC ASSET RENDERER
  * Handles its own Loading -> Success/Error transition.
- * Returns exactly one mesh representation to prevent duplicates.
+ * Returns exactly ONE representation to prevent duplicate meshes in the scene graph.
  */
 function ModelRenderer({ asset, effect }: { 
   asset: AssetMetadata, 
@@ -42,12 +42,12 @@ function ModelRenderer({ asset, effect }: {
       (gltf) => {
         setScene(gltf.scene);
         setStatus('success');
-        if (addLog) addLog(`[Asset] Loaded: ${asset.id}`, 'info');
+        if (addLog) addLog(`[Asset] Load Success: ${asset.id}`, 'info');
       },
       undefined,
-      () => {
+      (err) => {
         setStatus('error');
-        if (addLog) addLog(`[Asset] Load Failed: ${asset.id}`, 'error');
+        if (addLog) addLog(`[Asset] Load Failed: ${asset.id} - ${err.message}`, 'error');
       }
     );
   }, [asset.path, asset.id, addLog]);
@@ -64,10 +64,18 @@ function ModelRenderer({ asset, effect }: {
         child.material = child.material.clone();
         child.material.emissive = new THREE.Color(effect.params.color);
         child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
+        child.material.transparent = true;
+        child.material.opacity = 1.0;
+        child.visible = true;
       }
     });
     return clone;
   }, [scene, asset, effect.params.color, effect.params.glow]);
+
+  // RENDER ATOMIC STATE
+  if (status === 'success' && processedScene) {
+    return <primitive object={processedScene} />;
+  }
 
   if (status === 'error') {
     return (
@@ -77,15 +85,12 @@ function ModelRenderer({ asset, effect }: {
     );
   }
 
-  if (status === 'loading' || !processedScene) {
-    return (
-      <Box args={[0.2, 0.2, 0.2]}>
-        <meshBasicMaterial color="#477AFF" wireframe />
-      </Box>
-    );
-  }
-
-  return <primitive object={processedScene} />;
+  // DEFAULT: Loading Placeholder (Guaranteed Visible)
+  return (
+    <Box args={[0.2, 0.2, 0.2]}>
+      <meshBasicMaterial color="#477AFF" wireframe />
+    </Box>
+  );
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
@@ -95,7 +100,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
   useFrame(() => {
     if (!groupRef.current) return;
 
-    // FORCE VISIBILITY FOR DEBUGGING
+    // FORCE VISIBILITY: Never hide the group if it exists in state
     groupRef.current.visible = true;
 
     // Determine if we have valid spatial data
@@ -103,7 +108,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
 
     if (hasTracking && anchorData) {
       const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      // Faster lerp for more immediate visual feedback
+      // Fast lerp for immediate visual feedback
       smoothedPos.current.lerp(targetPos, 0.3);
       groupRef.current.position.copy(smoothedPos.current);
 
@@ -112,7 +117,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
         groupRef.current.quaternion.slerp(targetRot, 0.2);
       }
     } else {
-      // IF NO TRACKING: Snap to world origin so the user can actually see the mesh
+      // IF NO TRACKING: Snap to world origin [0,0,0] so user can see the fallback/model
       groupRef.current.position.set(0, 0, 0);
     }
   });
@@ -121,7 +126,7 @@ export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetA
     <group ref={groupRef}>
       {debugMode && (
         <Box args={[0.4, 0.4, 0.4]}>
-          <meshBasicMaterial color="#00FF00" wireframe transparent opacity={0.3} />
+          <meshBasicMaterial color="#00FF00" wireframe transparent opacity={0.2} />
         </Box>
       )}
       <ModelRenderer asset={asset} effect={effect} />
