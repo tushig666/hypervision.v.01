@@ -5,7 +5,7 @@ import { FirebaseClientProvider } from '@/firebase';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'NovaLens AI | Real-Time Generative VFX',
+  title: 'HYPERVISION | Real-Time Generative VFX',
   description: 'Next-generation browser-native AI VFX platform for real-time video augmentation.',
 };
 

@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function NovaLensStudio() {
+export default function HyperVisionStudio() {
   const { state, logs } = useStudioStore();
   const { 
     addEffect, 
@@ -50,8 +50,8 @@ export default function NovaLensStudio() {
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
               <div className="flex flex-col">
-                <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">NovaLens AI</span>
-                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Phase 9 World Engine</span>
+                <span className="font-headline font-bold text-sm tracking-[0.2em] uppercase text-white">HYPERVISION</span>
+                <span className="text-[9px] font-bold text-white/30 tracking-[0.1em] uppercase">Prototype v0.1</span>
               </div>
             </div>
 
@@ -176,7 +176,7 @@ export default function NovaLensStudio() {
         {/* SYSTEM STATUS BAR */}
         <footer className="h-12 px-10 border-t border-white/[0.05] bg-[#0A0A0B] flex items-center justify-between text-[9px] text-white/30 font-bold uppercase tracking-[0.3em] z-[100]">
           <div className="flex items-center gap-6">
-            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> World Core: V9.0.0 (Spatial Mapping Active)</span>
+            <span className="flex items-center gap-3"><Activity className="w-3 h-3 text-primary" /> Core Engine: v0.1.0</span>
             <div className="w-1.5 h-1.5 rounded-full bg-white/10" />
             <span>Surfaces: {state.sceneGraph.surfaces.length}</span>
             <div className="w-1.5 h-1.5 rounded-full bg-white/10" />

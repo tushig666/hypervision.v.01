@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Terminal, ShieldCheck, Zap, Sparkles, AlertTriangle, Info } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -67,7 +68,7 @@ export function Console({ logs }: ConsoleProps) {
       <div className="px-5 py-2 border-t border-white/5 bg-white/[0.01] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-1 h-3 bg-primary animate-pulse" />
-          <span className="text-[8px] font-code text-white/30 uppercase tracking-[0.2em] font-bold">Session ID: NL-X9-2024-SYS</span>
+          <span className="text-[8px] font-code text-white/30 uppercase tracking-[0.2em] font-bold">Session ID: HV-01-2024-SYS</span>
         </div>
         <span className="text-[8px] font-code text-white/20">READY_FOR_INPUT</span>
       </div>

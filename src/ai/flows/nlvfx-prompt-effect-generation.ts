@@ -1,6 +1,7 @@
+
 'use server';
 /**
- * @fileOverview NovaLens AI Semantic Intent Generator.
+ * @fileOverview HYPERVISION Semantic Intent Generator.
  * Translates natural language into normalized spatial intents.
  * Hardened with heuristic fallbacks for API quota resilience.
  */
@@ -32,7 +33,7 @@ const hyperVisionPrompt = ai.definePrompt({
   name: 'hyperVisionPrompt',
   input: { schema: NLVFXCommandInputSchema },
   output: { schema: NLVFXCommandOutputSchema },
-  prompt: `You are the Master Intent Generator for NovaLens AI.
+  prompt: `You are the Master Intent Generator for HYPERVISION.
 Your ONLY job is to convert natural language into structured semantic intent.
 
 RULES:
