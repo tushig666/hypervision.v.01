@@ -23,28 +23,21 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
     if (!prompt.trim() || isProcessing) return;
 
     setIsProcessing(true);
-    addLog(`Interpreting command: "${prompt}"`, 'info');
+    addLog?.(`Interpreting command: "${prompt}"`, 'info');
 
     try {
       const result = await nlvfxPromptEffectGeneration({ prompt });
       
-      // RUNTIME AUDIT: LOG RAW AI INTENT
-      console.debug('[Audit] Gemini Output JSON:', JSON.stringify(result, null, 2));
-      addLog(`AI Reasoning: ${result.reasoning}`, 'ai');
+      addLog?.(`AI Reasoning: ${result.reasoning}`, 'ai');
 
-      // Process each intent returned by the AI
       result.intents.forEach(intent => {
-        // 1. Resolve asset from registry
+        // SEMANTIC LAYER RESOLUTION
         const assetMeta = resolveAsset(intent.asset);
         
-        if (!assetMeta && intent.action === 'attach') {
-          addLog(`Asset "${intent.asset}" not found. Falling back to debug cube.`, 'warn');
-        }
-
         const newEffect: VFXEffect = {
           id: Math.random().toString(36).substring(7),
-          name: assetMeta ? assetMeta.id : intent.asset,
-          type: (assetMeta?.type as any) || 'other',
+          name: assetMeta.id,
+          type: (assetMeta.type as any) || 'other',
           anchor: intent.target,
           material: [],
           animation: ['dynamic'],
@@ -53,7 +46,8 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             intensity: intent.params?.intensity || 1.0,
             glow: intent.params?.glow || 0.8,
             color: intent.params?.color || '#477aff'
-          }
+          },
+          procedural: assetMeta.procedural
         };
 
         onEffectGenerated(newEffect);
@@ -62,13 +56,13 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
       setPrompt('');
     } catch (err) {
       console.error(err);
-      addLog('Failed to process AI command. Please try again.', 'error');
+      addLog?.('Failed to process AI command. Using emergency fallback.', 'error');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const suggestions = ["Add a sword", "Give me wings", "Put a crown on my head"];
+  const suggestions = ["Add a glowing crown", "Give me plasma wings", "Attach a neon sword"];
 
   return (
     <div className="space-y-4">
@@ -103,7 +97,7 @@ export function PromptBar({ onEffectGenerated }: PromptBarProps) {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={isProcessing}
-            placeholder="What should I add? (e.g., 'a glowing sword and a crown')"
+            placeholder="Try: 'a crown and a sword'"
             className="flex-1 bg-transparent border-none focus-visible:ring-0 text-sm placeholder:text-white/10 font-medium h-12"
           />
 

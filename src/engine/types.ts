@@ -31,11 +31,6 @@ export interface DetectedObject {
     x: number;
     y: number;
   };
-  mask?: {
-    points: { x: number; y: number }[];
-    area: number;
-    categoryIndex: number;
-  };
 }
 
 export interface SpatialSurface {
@@ -60,11 +55,18 @@ export interface SceneGraph {
   lastUpdate: number;
 }
 
+export interface ProceduralFallback {
+  shape: 'torus' | 'cylinder' | 'plane' | 'box' | 'custom';
+  modifiers: ('spikes' | 'glow' | 'rotation' | 'orbit' | 'animate')[];
+  anchorOffset: [number, number, number];
+  scale: [number, number, number];
+}
+
 export interface VFXEffect {
   id: string;
   name: string;
   type: EffectType;
-  anchor: string; // e.g., 'hand', 'head', 'floor', 'wall', 'cup', 'phone'
+  anchor: string;
   material: string[];
   animation: string[];
   active: boolean;
@@ -75,6 +77,7 @@ export interface VFXEffect {
     particleBehavior?: string[];
     scale?: number;
   };
+  procedural?: ProceduralFallback;
 }
 
 export type MediaSource = 'camera' | 'file' | null;

@@ -3,8 +3,8 @@
 
 import React, { useRef, useState, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Box } from '@react-three/drei';
-import { VFXEffect, TrackingAnchor } from '@/engine/types';
+import { Box, Torus, Cylinder, Plane, Cone } from '@react-three/drei';
+import { VFXEffect, TrackingAnchor, ProceduralFallback } from '@/engine/types';
 import { AssetMetadata } from '@/engine/assets/registry';
 import { useStudioStore } from '@/hooks/use-studio-store';
 import * as THREE from 'three';
@@ -18,14 +18,83 @@ interface AssetAttachmentProps {
 }
 
 /**
- * ATOMIC ASSET RENDERER
- * Manages the lifecycle from placeholder (React Tree) to Mesh (Scene Graph).
- * Returns exactly ONE representation to prevent duplicate meshes.
+ * PROCEDURAL FALLBACK RENDERER
+ * Generates visible geometry when GLBs are offline or missing.
  */
-function ModelRenderer({ asset, effect }: { 
-  asset: AssetMetadata, 
-  effect: VFXEffect
-}) {
+function ProceduralRenderer({ fallback, effect }: { fallback: ProceduralFallback, effect: VFXEffect }) {
+  const meshRef = useRef<THREE.Group>(null);
+  
+  useFrame(({ clock }) => {
+    if (!meshRef.current) return;
+    const t = clock.getElapsedTime();
+
+    if (fallback.modifiers.includes('rotation')) {
+      meshRef.current.rotation.y += 0.02;
+    }
+    if (fallback.modifiers.includes('orbit')) {
+      meshRef.current.rotation.z += 0.01;
+      meshRef.current.position.y += Math.sin(t * 2) * 0.001;
+    }
+    if (fallback.modifiers.includes('animate') && fallback.shape === 'plane') {
+      meshRef.current.rotation.y = Math.sin(t * 2) * 0.2;
+    }
+  });
+
+  const material = (
+    <meshBasicMaterial 
+      color={effect.params.color} 
+      wireframe={!fallback.modifiers.includes('glow')}
+      transparent
+      opacity={effect.params.glow}
+      toneMapped={false}
+    />
+  );
+
+  return (
+    <group ref={meshRef} position={fallback.anchorOffset}>
+      {fallback.shape === 'torus' && (
+        <>
+          <Torus args={[0.3, 0.02, 16, 100]}>
+            {material}
+          </Torus>
+          {fallback.modifiers.includes('spikes') && [0, 1, 2, 3, 4, 5].map(i => (
+            <group key={i} rotation={[0, 0, (i / 6) * Math.PI * 2]}>
+              <Cone args={[0.02, 0.1, 8]} position={[0, 0.35, 0]}>
+                {material}
+              </Cone>
+            </group>
+          ))}
+        </>
+      )}
+      {fallback.shape === 'cylinder' && (
+        <Cylinder args={[0.02, 0.02, 1, 16]}>
+          {material}
+        </Cylinder>
+      )}
+      {fallback.shape === 'plane' && (
+        <group>
+          <Plane args={[1, 2]} position={[0.6, 0, 0]} rotation={[0, -0.5, 0]}>
+            {material}
+          </Plane>
+          <Plane args={[1, 2]} position={[-0.6, 0, 0]} rotation={[0, 0.5, 0]}>
+            {material}
+          </Plane>
+        </group>
+      )}
+      {fallback.shape === 'box' && (
+        <Box args={[0.5, 0.5, 0.5]}>
+          {material}
+        </Box>
+      )}
+    </group>
+  );
+}
+
+/**
+ * ATOMIC ASSET RENDERER
+ * Swaps between Procedural Fallback and GLB Model.
+ */
+function ModelRenderer({ asset, effect }: { asset: AssetMetadata, effect: VFXEffect }) {
   const [scene, setScene] = useState<THREE.Group | null>(null);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const addLog = useStudioStore(state => state.addLog);
@@ -42,18 +111,16 @@ function ModelRenderer({ asset, effect }: {
       (gltf) => {
         setScene(gltf.scene);
         setStatus('success');
-        if (addLog) addLog(`[Asset] Load Success: ${asset.id}`, 'info');
       },
       undefined,
-      (err) => {
+      () => {
         setStatus('error');
-        if (addLog) addLog(`[Asset] Load Failed: ${asset.id}`, 'error');
+        addLog?.(`[Asset] Load error for ${asset.id}. Falling back to procedural.`, 'warn');
       }
     );
   }, [asset.path, asset.id, addLog]);
 
-  const processedScene = useMemo(() => {
-    if (!scene) return null;
+  if (status === 'success' && scene) {
     const clone = scene.clone();
     clone.scale.set(...asset.scale);
     clone.rotation.set(...asset.rotationOffset);
@@ -61,70 +128,43 @@ function ModelRenderer({ asset, effect }: {
     
     clone.traverse((child: any) => {
       if (child instanceof THREE.Mesh) {
-        child.material = child.material.clone();
-        child.material.emissive = new THREE.Color(effect.params.color);
-        child.material.emissiveIntensity = (effect.params.glow || 0.8) * 2;
-        child.material.transparent = true;
-        child.material.opacity = 1.0;
-        child.visible = true;
+        child.material = new THREE.MeshBasicMaterial({
+          color: effect.params.color,
+          transparent: true,
+          opacity: 0.8,
+          wireframe: false
+        });
       }
     });
-    return clone;
-  }, [scene, asset, effect.params.color, effect.params.glow]);
-
-  // SCENE GRAPH BINDING
-  if (status === 'success' && processedScene) {
-    return <primitive object={processedScene} />;
+    return <primitive object={clone} />;
   }
 
-  if (status === 'error') {
-    return (
-      <Box args={[0.3, 0.3, 0.3]}>
-        <meshBasicMaterial color="#FF4D4D" wireframe />
-      </Box>
-    );
-  }
-
-  // DEFAULT: Loading Placeholder
-  return (
-    <Box args={[0.2, 0.2, 0.2]}>
-      <meshBasicMaterial color="#477AFF" wireframe />
-    </Box>
-  );
+  // Guaranteed Visual Fallback
+  return <ProceduralRenderer fallback={asset.procedural || { shape: 'box', modifiers: ['glow'], anchorOffset: [0,0,0], scale: [1,1,1] }} effect={effect} />;
 }
 
 export function AssetAttachment({ effect, anchorData, asset, debugMode }: AssetAttachmentProps) {
   const groupRef = useRef<THREE.Group>(null);
-  const smoothedPos = useRef(new THREE.Vector3());
   
   useFrame(() => {
     if (!groupRef.current) return;
-
-    // Determine if we have valid spatial data
     const hasTracking = anchorData && anchorData.confidence > 0.3;
 
     if (hasTracking && anchorData) {
-      const targetPos = new THREE.Vector3(anchorData.x, anchorData.y, anchorData.z);
-      smoothedPos.current.lerp(targetPos, 0.3);
-      groupRef.current.position.copy(smoothedPos.current);
-
+      groupRef.current.position.set(anchorData.x, anchorData.y, anchorData.z);
       if (anchorData.rotation) {
-        const targetRot = new THREE.Quaternion(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
-        groupRef.current.quaternion.slerp(targetRot, 0.2);
+        groupRef.current.quaternion.set(anchorData.rotation.x, anchorData.rotation.y, anchorData.rotation.z, anchorData.rotation.w);
       }
+      groupRef.current.visible = true;
     } else {
-      // Snap to world origin if no tracking
+      // Diagnostic position at center
       groupRef.current.position.set(0, 0, 0);
+      groupRef.current.visible = true; 
     }
   });
 
   return (
     <group ref={groupRef}>
-      {debugMode && (
-        <Box args={[0.4, 0.4, 0.4]}>
-          <meshBasicMaterial color="#00FF00" wireframe transparent opacity={0.2} />
-        </Box>
-      )}
       <ModelRenderer asset={asset} effect={effect} />
     </group>
   );
